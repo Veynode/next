@@ -200,12 +200,14 @@ jobs:
         with:
           node-version: 24
       - run: bun install --frozen-lockfile
-      # The engine of the desktop is the same until this file changes.
+      # The engine of the desktop is the same until the code in this file changes, whatever its comments say.
+      - id: engine
+        run: echo "code=$(bun build --no-bundle --minify-whitespace scripts/build-screen-relay.ts | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: engines
         with:
           path: node_modules/.cache/screen-relay
-          key: engines-mac-${{ hashFiles('scripts/build-screen-relay.ts') }}
+          key: engines-mac-${{ steps.engine.outputs.code }}
       # Also in a trial, as a release may take what that has packed.
       - name: Certificate
         env:
@@ -260,12 +262,14 @@ jobs:
         with:
           node-version: 24
       - run: bun install --frozen-lockfile
-      # The engines for Windows take many minutes, and are the same until this file changes.
+      # The engines for Windows take many minutes, and are the same until the code in this file changes.
+      - id: engine
+        run: echo "code=$(bun build --no-bundle --minify-whitespace scripts/build-screen-relay.ts | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: engines
         with:
           path: node_modules/.cache/screen-relay
-          key: engines-windows-${{ hashFiles('scripts/build-screen-relay.ts') }}
+          key: engines-windows-${{ steps.engine.outputs.code }}
       - run: sudo apt-get update -q && sudo apt-get install -qy nasm ninja-build
         if: steps.engines.outputs.cache-hit != 'true'
       # For those engines, and for the keys of windows, which are built each time.
@@ -382,15 +386,9 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          case $GITHUB_JOB in
-            gateway) cd apps/relay-cf ;;
-            app) cd apps/web ;;
-            website) cd apps/website ;;
-          esac
-          if [ "$GOES_OUT" = false ]; then exec bunx wrangler deploy --dry-run; fi
-          if [ "$GITHUB_JOB" = gateway ]; then bunx wrangler d1 migrations apply DEVICES --remote; fi
-          bunx wrangler deploy --message "$GITHUB_SHA"
+          PLACE: ${{ github.job == 'gateway' && 'relay-cf' || github.job == 'app' && 'web' || 'website' }}
+        # What is live already is left alone.
+        run: bun scripts/deploy.ts "$PLACE"
 
   # The programs, which npm takes minutes to show. Nobody gets them before `publish` has sent the package that names them,
   # so they go while they are still tried: when that fails, only the number is lost. With Prepare it ends here.

@@ -80,6 +80,8 @@ export function AddMenu(props: AddMenuProps) {
   const sources: Source[] = [...(touch ? (["camera"] as const) : []), "photos", "files"]
   if (hasFolder) sources.push("folder")
 
+  const firstOf = new Map<string, number>()
+  for (const [i, { name }] of (mentions ?? []).entries()) if (!firstOf.has(name)) firstOf.set(name, i)
   const skills = commands.filter(({ isSkill }) => isSkill)
   const [kind, offered] = skills.length > 0 ? (["skill", skills] as const) : (["command", commands] as const)
   const shared: SharedProps = {
@@ -123,7 +125,10 @@ export function AddMenu(props: AddMenuProps) {
           description: "Type a part of its name",
           icon: <Sticker kind="doc" size={20} />,
         },
-        ...mentions.map(({ name, detail, icon }) => ({ value: name, name, description: detail, icon })),
+        // A name is there once, though a chat and an app may both have it: in the words they are the same.
+        ...mentions
+          .filter(({ name }, i) => firstOf.get(name) === i)
+          .map(({ name, detail, icon }) => ({ value: name, name, description: detail, icon })),
       ],
       onChoose: (name) => {
         toWords.current = true

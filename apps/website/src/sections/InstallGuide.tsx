@@ -64,7 +64,10 @@ export function InstallGuide() {
           <Step shows={<Still step={3} />}>Choose Add to Home Screen.</Step>
           <Step shows={<Still step={4} />}>Leave Open as Web App on, and press Add.</Step>
         </Steps>
-        <p>Then open Veynode from the Home Screen, and sign in there.</p>
+        <p>
+          Then open Veynode from the Home Screen, and sign in there. If your screen has ProMotion, you can also have it
+          at <a href="#120fps">120 frames a second</a>.
+        </p>
 
         <h3>Android</h3>
         <p>

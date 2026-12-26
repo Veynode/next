@@ -28,7 +28,7 @@ A Mac only packs what is for a Mac, and Linux all else. When GitHub has no Mac f
 
 - npm shows on the page of each package the commit and the run it was built in (provenance), signed by GitHub. `npm audit signatures` checks that.
 - `npm view @veynode/cli@<version> gitHead`, and `vn status` on a computer, say the commit.
-- `bunx wrangler deployments list` in `apps/web`, `apps/relay-cf` or `apps/website` has the commit as its message.
+- `bunx wrangler deployments list` in `apps/web`, `apps/relay-cf` or `apps/website` has the commit as its message. It is the last one that changed something there: a release leaves alone what is live already.
 
 - `sbom.cdx.json`, in each package that has a program and on the page of the release on GitHub, lists what the program is made of (CycloneDX). Scanners such as OSV-Scanner read it, to say which known weaknesses are in a version.
 
