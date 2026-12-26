@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { usePage } from "@veynode/navigation/react"
 import { MediaPlayer } from "@veynode/ui"
-import { useEffect, useRef, useState } from "react"
+import { type ComponentProps, useEffect, useRef, useState } from "react"
 
 import { useMedia } from "../file/FileMedia"
 import { mediaIn, noPreview } from "../file/no-preview"
@@ -17,8 +17,7 @@ export function VideoInPlace({ chat, path, pressed }: { chat: string; path: stri
   const file = data && mediaIn(data, path)
   const { waiting, ...media } = useMedia(chat, path, file)
   const why = file ? undefined : data ? noPreview(data, path) : error?.message
-  const key = `${chat}:${path}`
-  const [from] = useState(() => left.get(key))
+  const at = `${chat}:${path}:${file?.version}`
 
   const room = useRef<HTMLDivElement>(null)
   // The button that was pressed is gone, and the keyboard goes on from here.
@@ -39,13 +38,13 @@ export function VideoInPlace({ chat, path, pressed }: { chat: string; path: stri
 
   return (
     <div ref={room} tabIndex={-1} className="grid size-full place-items-center outline-none">
-      <MediaPlayer
-        {...media}
-        waiting={why ?? waiting}
-        autoPlay={pressed}
-        from={from}
-        onTime={(seconds) => left.set(key, seconds)}
-      />
+      <GoesOn key={at} at={at} {...media} waiting={why ?? waiting} autoPlay={pressed} />
     </div>
   )
+}
+
+/** Begins where this version of the file was. Another one begins anew. */
+function GoesOn({ at, ...media }: ComponentProps<typeof MediaPlayer> & { at: string }) {
+  const [from] = useState(() => left.get(at))
+  return <MediaPlayer {...media} from={from} onTime={(seconds) => left.set(at, seconds)} />
 }

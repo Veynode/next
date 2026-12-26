@@ -19,6 +19,8 @@ type StreamedFile = { sessionId: string; path: string; version: string; mimeType
 
 const files = new Map<string, StreamedFile>()
 const names = new Map<string, string>()
+/** Those whose last part did not come. */
+const cutOff = new Set<string>()
 /** The ones used last are at the end. */
 const parts = new Map<string, Promise<Uint8Array<ArrayBuffer>>>()
 
@@ -38,6 +40,9 @@ export async function streamOf(file: StreamedFile): Promise<string | null> {
   return `${BASE}stream/${name}`
 }
 
+/** Whether a player of this address failed because the file did not come, and not for what is in it. */
+export const didNotCome = (src: string): boolean => cutOff.has(src.slice(src.lastIndexOf("/") + 1))
+
 let ready: Promise<boolean> | undefined
 
 /** Whether there is a worker that knows of this. One from a build before does not, and a page loaded past it has none. */
@@ -56,8 +61,14 @@ async function isReady(): Promise<boolean> {
     const { stream, from = 0, to } = data ?? {}
     if (stream === undefined || !port) return
     void read(stream, from, to).then(
-      (part) => port.postMessage(part, part ? [part.data] : []),
-      () => port.postMessage(null),
+      (part) => {
+        cutOff.delete(stream)
+        port.postMessage(part, part ? [part.data] : [])
+      },
+      () => {
+        cutOff.add(stream)
+        port.postMessage(null)
+      },
     )
   })
   return true

@@ -19,6 +19,7 @@ export function MediaPlayer({
   autoPlay,
   from,
   onTime,
+  onFail,
 }: Media & {
   waiting: ReactNode
   autoPlay?: boolean
@@ -26,6 +27,8 @@ export function MediaPlayer({
   from?: number | undefined
   /** It is there now. At its end it is at 0 again. */
   onTime?: ((seconds: number) => void) | undefined
+  /** It does not play, or not any further. Answers whether that is because the file did not come. */
+  onFail?: ((src: string) => boolean) | undefined
 }) {
   /** Of which address, and what is wrong with it. */
   const [found, setFound] = useState<{ src: string; is: "broken" | "blind" | "lost" }>()
@@ -34,7 +37,7 @@ export function MediaPlayer({
   if (is === "lost")
     return (
       <div data-slot="media-note">
-        <p>The connection was lost</p>
+        <p>This file could not be loaded</p>
         <Button variant="outline" size="sm" className="mt-3" onClick={() => setFound(undefined)}>
           Try again
         </Button>
@@ -51,8 +54,10 @@ export function MediaPlayer({
     onTimeUpdate: ({ currentTarget }: SyntheticEvent<HTMLMediaElement>) =>
       onTime?.(currentTarget.ended ? 0 : currentTarget.currentTime),
     // Of one that comes in parts, the next may not.
-    onError: ({ currentTarget: { error } }: SyntheticEvent<HTMLMediaElement>) =>
-      setFound({ src, is: error?.code === MediaError.MEDIA_ERR_NETWORK ? "lost" : "broken" }),
+    onError: ({ currentTarget: { error } }: SyntheticEvent<HTMLMediaElement>) => {
+      const isLost = onFail?.(src) || error?.code === MediaError.MEDIA_ERR_NETWORK
+      setFound({ src, is: isLost ? "lost" : "broken" })
+    },
   }
   if (kind === "audio") return <audio data-slot="media" {...shared} />
   return (
@@ -87,6 +92,7 @@ export function MediaViewer({
   ...media
 }: Media & {
   waiting: ReactNode
+  onFail?: ((src: string) => boolean) | undefined
   /** The button that saves it. */
   save?: ReactNode
   onClose: () => void

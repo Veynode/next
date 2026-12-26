@@ -553,6 +553,17 @@ html[data-stack-gliding] [data-slot="chat-compose"] [data-slot="composer-frame"]
     fill: currentColor;
   }
 }
+/* Of one without a picture: why, under the button. */
+[data-slot="video-why"] {
+  position: absolute;
+  inset: auto 8px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: rgb(255 255 255 / 0.75);
+  font-size: var(--text-xs);
+}
 [data-slot="video-name"] {
   display: flex;
   width: 100%;

@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query"
 
 import { POSTER } from "./blobs"
-import { streamOf } from "./streams"
+import { didNotCome, streamOf } from "./streams"
 
 /** In px: twice what it is drawn at. */
 const MOST_WIDTH = 960
@@ -9,6 +9,16 @@ const MOST_WIDTH = 960
 const MOST_READ = 2 * 1024 * 1024
 /** A browser that cannot read a video does not always say so. */
 const MOST_MS = 90_000
+
+export class NoPoster extends Error {
+  /** `failed`: the file did not come, which may go better the next time. `format`: the browser cannot draw it. */
+  readonly why: "failed" | "format"
+
+  constructor(why: "failed" | "format") {
+    super(why)
+    this.why = why
+  }
+}
 
 /**
  * The address of a picture out of a video on the disk of the chat's computer. The browser draws it from the few parts of
@@ -23,12 +33,19 @@ export const posterQuery = (
     queryKey: [POSTER, sessionId, path, file.version],
     queryFn: async () => {
       const src = await streamOf({ sessionId, path, ...file })
-      return src === null ? null : URL.createObjectURL(await oneByOne(() => pictureOf(src, file.bytes)))
+      if (src === null) return null
+      try {
+        return URL.createObjectURL(await oneByOne(() => pictureOf(src, file.bytes)))
+      } catch {
+        throw new NoPoster(didNotCome(src) ? "failed" : "format")
+      }
     },
     staleTime: ({ state }) => (state.data === null ? 0 : Number.POSITIVE_INFINITY),
     // It is small, and was some work.
     gcTime: 30 * 60_000,
     networkMode: "always",
+    // One that failed: it may have been for the connection.
+    refetchOnReconnect: true,
     retry: false,
     retryOnMount: false,
   })

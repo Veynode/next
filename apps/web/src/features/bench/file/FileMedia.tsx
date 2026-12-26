@@ -1,10 +1,11 @@
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { MediaPlayer, MediaViewer, Spinner } from "@veynode/ui"
 import { useCallback } from "react"
 
 import { mediaQuery, mediaShareQuery, streamQuery } from "../../../data/media"
 import { usePlace } from "../../../data/node"
+import { didNotCome } from "../../../data/streams"
 import { useAppNavigator } from "../../../navigation"
 import { splitPath } from "../paths"
 import { fileQuery } from "../queries"
@@ -30,8 +31,14 @@ export function useMedia(sessionId: string, path: string, file: MediaFile | unde
   const enabled = stream === null && !isLarge
   const { data: whole, error } = useQuery({ ...mediaQuery(sessionId, path, about), enabled })
   const { data: share = 0 } = useQuery(mediaShareQuery(sessionId, path, about.version))
+  const queries = useQueryClient()
   return {
     src: stream ?? whole,
+    // It may have been written anew meanwhile: then that version comes in its place.
+    onFail: (src: string) => {
+      void queries.invalidateQueries({ queryKey: fileQuery(sessionId, path).queryKey })
+      return didNotCome(src)
+    },
     name: splitPath(path)[0],
     kind: about.mimeType.startsWith("audio/") ? ("audio" as const) : ("video" as const),
     waiting:
