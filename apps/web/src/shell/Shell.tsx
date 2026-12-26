@@ -37,7 +37,7 @@ export function Shell() {
   const [sidebarOpen, setSidebarOpen] = useAtom(sidebarOpenAtom)
   useFit()
   useStrayFiles()
-  useFlyIn()
+  useFlyIn(wide)
   return (
     <>
       {wide ? (

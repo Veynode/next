@@ -159,9 +159,13 @@ async function flyIn(chat: string, one: Attachment, from: AddedFrom | undefined)
   }
 }
 
-/** Whatever a part of the app adds to a composer flies there: from where it says, or from where the person pressed. */
-export function useFlyIn() {
+/**
+ * Whatever a part of the app adds to a composer flies there: from where it says, or from where the person pressed.
+ * Not on a phone, `wide` false: it shows one page at a time, and the composer is often on another one.
+ */
+export function useFlyIn(wide: boolean) {
   useEffect(() => {
+    if (!wide) return
     let pressed: { x: number; y: number; at: number } | undefined
     const press = ({ clientX: x, clientY: y }: PointerEvent) => void (pressed = { x, y, at: performance.now() })
     window.addEventListener("pointerdown", press, true)
@@ -184,5 +188,5 @@ export function useFlyIn() {
       window.removeEventListener("pointerdown", press, true)
       unlisten()
     }
-  }, [])
+  }, [wide])
 }
