@@ -76,6 +76,8 @@ const COMMIT = process.env.GITHUB_SHA;
 /** What `try` updates to: the same code by this name, which is in no release. */
 const NEXT = "999.0.0";
 const UPDATED_MS = 3 * 60_000;
+/** More than npm takes from showing a package to giving its file. */
+const GIVEN_MS = 20 * 60_000;
 /** More than what puts it in place waits to see whether it goes on: see updater.ts. */
 const STAYS_MS = 10_000;
 
@@ -212,7 +214,9 @@ async function getRuntime(kind: string): Promise<void> {
   if (existsSync(archive(kind, its))) return;
   const sum = await shownAs(kind, its);
   if (!sum) throw new Error(`Neither dist nor npm has ${nameOf(kind)}@${its}: bun scripts/release.ts runtime ${kind}`);
-  await Bun.write(archive(kind, its), await download(`https://registry.npmjs.org/${fileOf(kind, its)}`));
+  // Where the release before this one has only just sent it.
+  for (const until = Date.now() + GIVEN_MS; !(await isGiven(kind, its)) && Date.now() < until; ) await Bun.sleep(3000);
+  await Bun.write(archive(kind, its), await download(`https://registry.npmjs.org/${fileOf(kind, its)}?${Date.now()}`));
   if ((await integrityOf(archive(kind, its))) !== sum)
     throw new Error(`What came of ${nameOf(kind)}@${its} is not what npm says`);
   console.log(`${kind}: npm has its runtime, ${its}`);
