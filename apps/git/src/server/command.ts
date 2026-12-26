@@ -54,6 +54,7 @@ export async function git(
     stdin: input === undefined ? "ignore" : Buffer.from(input),
     stdout: "pipe",
     stderr: "pipe",
+    windowsHide: true,
     timeout,
   });
   if (env?.GIT_INDEX_FILE !== undefined) {

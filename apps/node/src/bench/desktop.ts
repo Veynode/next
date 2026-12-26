@@ -354,6 +354,7 @@ export class Desktop {
           stdin: "ignore",
           stdout: "ignore",
           stderr: "pipe",
+          windowsHide: true,
           onExit: (ended) => {
             if (this.#process !== ended) return;
             this.#process = undefined;
@@ -396,6 +397,7 @@ function endLeft(tokenFile: string, pidFile: string): void {
     const which = [`PID eq ${readFileSync(pidFile, "utf8")}`, `IMAGENAME eq ${PROGRAM}`];
     Bun.spawnSync([ofWindows("taskkill.exe"), "/F", ...which.flatMap((one) => ["/FI", one])], {
       stdio: ["ignore", "ignore", "ignore"],
+      windowsHide: true,
     });
     return;
   }

@@ -51,7 +51,12 @@ export class FrontWindow {
       return;
     }
     // It ends with its input, and so also with a node that was killed.
-    const watcher = Bun.spawn([program, "watch"], { stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+    const watcher = Bun.spawn([program, "watch"], {
+      stdin: "pipe",
+      stdout: "pipe",
+      stderr: "ignore",
+      windowsHide: true,
+    });
     this.#watcher = watcher;
     void this.#hear(watcher)
       .catch(console.error)

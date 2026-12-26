@@ -148,7 +148,7 @@ export async function answerOf(
 ): Promise<{ text: string; out: string; code: number | undefined } | undefined> {
   let timer: Timer | undefined;
   try {
-    const options = { cwd: homedir(), ...how, env, detached: OWN_GROUP } as const;
+    const options = { cwd: homedir(), ...how, env, detached: OWN_GROUP, windowsHide: true } as const;
     const child = Bun.spawn(command, {
       ...options,
       stdin: input === undefined ? "ignore" : Buffer.from(input),
@@ -209,6 +209,8 @@ export function hearCtrlC(): void {
 export function endTree(pid: number): void {
   Bun.spawnSync([ofWindows("taskkill.exe"), "/PID", String(pid), "/T", "/F"], {
     stdio: ["ignore", "ignore", "ignore"],
+    // The processes that keep the agents and the terminals have no console, and Windows would open one for it.
+    windowsHide: true,
   });
 }
 
