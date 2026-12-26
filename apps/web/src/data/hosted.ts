@@ -11,3 +11,6 @@ export const HOSTED =
 
 /** Before the name of what this browser keeps. At veynode.com the website and the Veynode before have names there too. */
 export const KEPT_AS = BASE === "/" ? "veynode-" : "veynode-next-"
+
+/** What the address bar of this browser shows of where the page is. */
+export const pageHost = (): string => location.host

@@ -77,7 +77,7 @@ export function OnPhone() {
             </li>
             <li>
               On the phone, open the same address and sign in. Share, then Add to Home Screen, gives it an icon and the
-              whole screen.
+              whole screen. <a href="/web-app#add">Each step</a>.
             </li>
             <li>
               In Settings, Notifications, switch them on. Now the phone tells you when an agent waits for you or is
@@ -120,6 +120,21 @@ export function OnPhone() {
           Yes. In Veynode, Codex stands in the same list, and the steps are the same. OpenAI has{" "}
           <a href={CODEX}>a way of its own</a> as well: the ChatGPT app on the phone reaches Codex in the ChatGPT app on
           a Mac or a Windows computer.
+        </p>
+      </details>
+      <details>
+        <summary>How do I know that Claude Code waits for my approval?</summary>
+        <p>
+          Let the phone tell you. In Veynode, switch on Settings, Notifications: a press on the message leads to the
+          question, and you answer it there, also for Codex and the other agents. Remote Control can{" "}
+          <a href={`${REMOTE_CONTROL}#mobile-push-notifications`}>send notifications</a> through the Claude app.
+        </p>
+      </details>
+      <details>
+        <summary>Can I see the web page it is building?</summary>
+        <p>
+          Yes, beside the chat, straight from <code>localhost</code> on the computer. There are other ways too:{" "}
+          <a href="/localhost-on-phone">five of them compared</a>.
         </p>
       </details>
       <details>

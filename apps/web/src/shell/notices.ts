@@ -8,6 +8,7 @@ import { placeKey } from "../data/nodes"
 import { endPush, pushAddress } from "../data/push"
 import { windowBridge } from "../data/web"
 import { sessionPages, useAppNavigator } from "../navigation"
+import { isIos } from "./install"
 import { tell } from "./tell"
 import { usePageHere } from "./use-fit"
 import { oneOf, savedAtom } from "./use-saved"
@@ -15,14 +16,11 @@ import { oneOf, savedAtom } from "./use-saved"
 /** What this browser is told of: nothing, an agent that waits for the person, or also one that is done. */
 export const noticesAtom = savedAtom("notices", oneOf(["off", "waits", "all"]), true)
 
-const isIos = () =>
-  /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
-
 /** Why this browser cannot show any, in two words, and what helps. */
 export function noNotices(): [problem: string, reason: string] | undefined {
   if (!isSecureContext) return ["Needs https", "A browser shows notifications only of pages with https."]
   if (!windowBridge() && !("PushManager" in window && "serviceWorker" in navigator))
-    return isIos()
+    return isIos(navigator)
       ? [
           "Home Screen first",
           "In Safari press Share, then Add to Home Screen. Open Veynode from there, and switch it on.",

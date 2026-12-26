@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { Page } from "../parts/InstallScreens";
 import { StatusBar } from "../parts/Phone";
 import { Icon, type IconName, Sticker } from "../parts/Sticker";
 
@@ -20,13 +21,24 @@ const Round = ({ icon, children }: { icon: IconName; children: ReactNode }) => (
   </span>
 );
 
-/** The way from the page in Safari to the Home Screen. `data-step` says how far it is; scene/install.ts moves it. */
-export function Safari() {
+/**
+ * The way from the page in Safari to the Home Screen. `data-step` says how far it is; scene/install.ts moves it.
+ * `still`: a picture of that one step, in the guide.
+ */
+export function Safari({ still }: { still?: number }) {
+  const isStill = still !== undefined;
   return (
-    <div className="saf" data-step="0" role="group" aria-label="Adding Veynode to the Home Screen in Safari">
+    <div
+      className="saf"
+      data-step={still ?? 0}
+      role="group"
+      aria-label="Adding Veynode to the Home Screen in Safari"
+      aria-hidden={isStill}
+      inert={isStill}
+    >
       <div className="inner">
         <StatusBar />
-        <img className="page" alt="" />
+        {isStill ? <Page /> : <img className="page" alt="" />}
         <div className="tools">
           <span className="g">
             <Icon name="back" />
@@ -174,10 +186,14 @@ export function Safari() {
           </div>
         </div>
       </div>
-      <i className="art pic">
-        <Sticker name="globe" />
-      </i>
-      <button className="homebar" tabIndex={-1} aria-label="Go to the Home Screen" />
+      {!isStill && (
+        <>
+          <i className="art pic">
+            <Sticker name="globe" />
+          </i>
+          <button className="homebar" tabIndex={-1} aria-label="Go to the Home Screen" />
+        </>
+      )}
     </div>
   );
 }

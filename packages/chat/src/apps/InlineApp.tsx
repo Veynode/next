@@ -112,7 +112,11 @@ function Room({
           data-slot="app-use"
           aria-label={`Use ${title}`}
           className="absolute inset-0 hidden items-end justify-center pb-3 pointer-coarse:flex"
-          onClick={() => setUsed(true)}
+          onClick={() => {
+            setUsed(true)
+            // Its focus says that the person uses it. Many an App keeps a touch from giving it that by itself.
+            room.current?.querySelector("iframe")?.focus({ preventScroll: true })
+          }}
         >
           <span className="rounded-full bg-foreground/75 px-3 py-1 text-xs text-background">Tap to use</span>
         </button>

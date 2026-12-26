@@ -290,7 +290,7 @@ It needs X11 and one more program: run `npm install -g screen-relay@0.2.0 && scr
 <summary><b>Notifications</b></summary>
 <br>
 
-Settings, Notifications has a device tell you when an agent waits for you or is done, also while Veynode is closed there. On an iPhone or iPad, add Veynode to the Home Screen first.
+Settings, Notifications has a device tell you when an agent waits for you or is done, also while Veynode is closed there. On an iPhone or iPad, add Veynode to the Home Screen first: [step by step](https://veynode.com/web-app#add).
 
 </details>
 

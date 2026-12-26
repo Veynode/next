@@ -90,8 +90,11 @@ export function Install() {
           <div>
             <h1>An app without the app store</h1>
             <p className="lead" style={{ marginTop: 18 }}>
-              Open the page and add it to the Home Screen, or to the Dock. The phone, the tablet and the laptop then
-              have the same app, each in a shape that fits.
+              <span>
+                Open the page and add it to the Home Screen, or to the Dock. The phone, the tablet and the laptop then
+                have the same app, each in a shape that fits.
+              </span>{" "}
+              <a href="#add">Step by step for each</a>.
             </p>
             <p className="say" aria-live="polite">
               <i>1</i>

@@ -3,13 +3,15 @@ import { LonePage } from "@veynode/navigation/react"
 import { Button, Spinner, Sticker } from "@veynode/ui"
 import { useAtom, useAtomValue } from "jotai"
 import type { MyAccount } from "@veynode/protocol"
-import type { ReactNode } from "react"
+import { type ReactNode, useState } from "react"
 
 import { mailedLink } from "../../data/mailed-link"
 import { nodeMutation } from "../../data/queries"
 import { accountQuery, newRecoveryCode, unsavedCode } from "../../shell/account"
 import { AddComputer } from "../../shell/AddComputer"
 import { Heading } from "../../shell/Heading"
+import { HomeScreenSteps } from "../../shell/HomeScreenSteps"
+import { installWay } from "../../shell/install"
 import { Logo } from "../../shell/Logo"
 import { Lost, LostButton } from "../../shell/Lost"
 import { SignIn } from "../../shell/SignIn"
@@ -108,12 +110,9 @@ function Account({ children }: { children: (account: MyAccount) => ReactNode }) 
   if (isNew || !account)
     return (
       <Entry>
-        {isIphoneTab() && (
-          <p className="text-center text-sm text-balance text-muted-foreground">
-            Put this page on your home screen first: there it needs a sign-in of its own.
-          </p>
-        )}
-        <SignIn onDone={() => {}} />
+        <AppFirst isOffered={!isNew}>
+          <SignIn onDone={() => {}} />
+        </AppFirst>
       </Entry>
     )
   return children(account)
@@ -153,6 +152,33 @@ function Leave({ email }: { email: string }) {
   )
 }
 
-/** An app on an iPhone's home screen keeps nothing of what Safari has. */
-const isIphoneTab = () =>
-  /iPhone/.test(navigator.userAgent) && (navigator as { standalone?: boolean }).standalone === false
+/**
+ * An app on an iPhone's Home Screen keeps nothing of what Safari has: who wants one signs in there and not here.
+ * `isOffered`: not beside a recovery code, which is shown once.
+ */
+function AppFirst({ isOffered, children }: { isOffered: boolean; children: ReactNode }) {
+  const [wantsApp, setWantsApp] = useState(false)
+  if (installWay() !== "ios") return children
+  const isShown = wantsApp && isOffered
+  return (
+    <>
+      {/* It goes on behind the steps: it may wait for a mail, or have words in it. */}
+      <div className={isShown ? "hidden" : "contents"}>{children}</div>
+      {isShown ? (
+        <div className="flex w-full flex-col items-center gap-6 py-4">
+          <Heading title="Install Veynode">Then sign in there. Here you do not need to.</Heading>
+          <HomeScreenSteps way="ios" />
+          <Button variant="outline" size="lg" className="w-full" onClick={() => setWantsApp(false)}>
+            Sign in here instead
+          </Button>
+        </div>
+      ) : (
+        isOffered && (
+          <Button variant="ghost" size="lg" onClick={() => setWantsApp(true)}>
+            Install it as an app first
+          </Button>
+        )
+      )}
+    </>
+  )
+}

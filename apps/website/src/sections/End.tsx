@@ -58,6 +58,7 @@ const COLUMNS: { title: string; links: [href: string, name: string][] }[] = [
     title: "Read",
     links: [
       ["/claude-code-on-phone", "Claude Code on a phone"],
+      ["/localhost-on-phone", "localhost on a phone"],
       ["/several-computers", "Several computers"],
       ["/remote-desktop", "Remote desktop"],
       ["/compare", "Compare"],
