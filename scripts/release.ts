@@ -25,12 +25,13 @@
  * too, as neither npm nor install.sh has macOS ask who made them. Never use another kind: it has its owner's mail address
  * in it, for everybody to read.
  */
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { $ } from "bun";
 
 import { version } from "../apps/node/package.json";
+import { tidyAway } from "../apps/node/src/store/held";
 import { download } from "./download";
 import { notices } from "./notices";
 import { runtimeVersion } from "./runtime-version";
@@ -215,7 +216,7 @@ async function getRuntime(kind: string): Promise<void> {
   const sum = await shownAs(kind, its);
   if (!sum) throw new Error(`Neither dist nor npm has ${nameOf(kind)}@${its}: bun scripts/release.ts runtime ${kind}`);
   // Where the release before this one has only just sent it.
-  for (const until = Date.now() + GIVEN_MS; !(await isGiven(kind, its)) && Date.now() < until; ) await Bun.sleep(3000);
+  for (const until = Date.now() + GIVEN_MS; !(await isGiven(kind, its)) && Date.now() < until;) await Bun.sleep(3000);
   await Bun.write(archive(kind, its), await download(`https://registry.npmjs.org/${fileOf(kind, its)}?${Date.now()}`));
   if ((await integrityOf(archive(kind, its))) !== sum)
     throw new Error(`What came of ${nameOf(kind)}@${its} is not what npm says`);
@@ -300,10 +301,11 @@ async function updateItself(vn: string, env: Record<string, string | undefined>)
   const here = { port, origin, key, home, root: env.VEYNODE_HOME!, isFirst: false, isUsual: false, program: [] };
   const log = join(home, "veynode.log");
   // It ends before it can answer, or answers first.
-  await askNode(here)("update/now", { anyway: true }).catch(() => {});
+  let why = "";
+  await askNode(here)("update/now", { anyway: true }).catch((error: unknown) => (why = String(error)));
   for (const until = Date.now() + UPDATED_MS; ; await Bun.sleep(500)) {
     if ((await runningNode(port, origin, key))?.version === NEXT) break;
-    if (Date.now() > until) throw new Error(`${vn} did not update itself:\n${await Bun.file(log).text()}`);
+    if (Date.now() > until) throw new Error(`${vn} did not update itself: ${why}\n${await Bun.file(log).text()}`);
   }
   // Until then it would be taken back, were it to end.
   await Bun.sleep(STAYS_MS);
@@ -315,7 +317,8 @@ async function updateItself(vn: string, env: Record<string, string | undefined>)
 
 /** Nothing of this computer's own is touched, but the port has to be free. On Windows the folder stays in the PATH. */
 async function tryIt(): Promise<void> {
-  const home = mkdtempSync(join(tmpdir(), "veynode-try-"));
+  // Windows may name that folder in short, RUNNER~1, and the program would not know its own place by that.
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), "veynode-try-")));
   let latest = version;
   const answer = (request: Request) => registry(new URL(request.url), latest);
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, idleTimeout: 120, fetch: answer });
@@ -380,7 +383,8 @@ async function tryIt(): Promise<void> {
   } finally {
     await server.stop(true);
     rmSync(archive(undefined, NEXT), { force: true });
-    rmSync(home, { recursive: true, force: true });
+    // Windows removes nothing that still runs, and what went wrong before is not to be lost for that.
+    tidyAway(home);
   }
   console.log(`${version} works on ${process.platform}-${process.arch}`);
 }
