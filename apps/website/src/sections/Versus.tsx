@@ -93,7 +93,7 @@ const ROWS: [what: string, ours: Said, orca: Said, t3: Said][] = [
   ],
   [
     "Public since",
-    ["December 2026, in beta"],
+    ["December 2026"],
     ["March 2026", "https://github.com/stablyai/orca"],
     ["February 2026", "https://github.com/pingdotgg/t3code"],
   ],
@@ -195,7 +195,7 @@ export function Versus() {
 
       <h2>What speaks against Veynode today</h2>
       <ul>
-        <li>It is in beta and has been public for days, not months. Expect bugs, and changes from week to week.</li>
+        <li>It has been public for days, not months. Expect bugs, and changes from week to week.</li>
         <li>Few people use it yet, and there are no independent reviews.</li>
         <li>There is no app in the App Store or on Google Play, and no version for Macs with Intel.</li>
         <li>Windows is the newest of its systems, and the least tried.</li>

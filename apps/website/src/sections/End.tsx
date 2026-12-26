@@ -89,7 +89,7 @@ export function Footer() {
             <img src="/icon-192.png" alt="" width="28" height="28" loading="lazy" />
             Veynode
           </a>
-          Free and open source, in beta.
+          Free and open source.
         </div>
         {COLUMNS.map(({ title, links }) => (
           <div key={title}>

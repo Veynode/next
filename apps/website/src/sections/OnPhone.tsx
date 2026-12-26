@@ -106,7 +106,7 @@ export function OnPhone() {
           The computer has to be on. It does not go to sleep by itself while an agent works, but a closed laptop does.
         </li>
         <li>Veynode has no app in the App Store or on Google Play. It is a web app.</li>
-        <li>It is in beta. Expect bugs, and changes from week to week.</li>
+        <li>Expect bugs, and changes from week to week.</li>
         <li>
           Long code is still easier to read on a large screen. A phone is best for answers, checks and small
           corrections.

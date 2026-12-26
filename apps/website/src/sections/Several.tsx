@@ -107,7 +107,7 @@ export function Several() {
         <li>It does not share out work by itself: you say which computer a chat runs on.</li>
         <li>A computer has to be on and online for you to reach it.</li>
         <li>Macs with an Intel processor are not supported, and neither is Linux without glibc, such as Alpine.</li>
-        <li>It is in beta. Expect bugs, and changes from week to week.</li>
+        <li>Expect bugs, and changes from week to week.</li>
       </ul>
 
       <h2>Questions</h2>

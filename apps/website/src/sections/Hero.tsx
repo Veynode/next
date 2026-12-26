@@ -12,7 +12,7 @@ export function Hero() {
       </p>
       <InstallCommand />
       <p className="soft" style={{ fontSize: 15 }}>
-        Free and open source, in beta. <a href="/install">How to install it, step by step</a>
+        Free and open source. <a href="/install">How to install it, step by step</a>
       </p>
     </div>
   );
