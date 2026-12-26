@@ -165,7 +165,10 @@ export class McpServers {
     this.#look(name);
   }
 
-  /** Starts it anew, for the agent that changed its code. What it has now, or why it does not work. */
+  /**
+   * Starts it anew, for the agent that changed its code, or the person who wants its newest version. What it has now, or
+   * why it does not work.
+   */
   async restart(name: string): Promise<Tool[]> {
     const server = this.get(name);
     await server.rest();

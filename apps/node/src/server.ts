@@ -1074,6 +1074,11 @@ export function serve(options: ServerOptions) {
       await servers.connect(params.name);
       return null;
     },
+    "server/version": ({ name }) => servers.get(name).version(),
+    "server/update": async ({ name }) => {
+      await servers.restart(name);
+      return null;
+    },
     "account/read": () => account.read(),
     "account/sign_up": (params) => account.signUp(params),
     "account/sign_in": (params) => account.signIn(params),

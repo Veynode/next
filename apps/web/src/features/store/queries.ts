@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query"
-import type { StoreApp } from "@veynode/protocol"
+import { APP_VERSIONS_SINCE, type McpServerInfo, type StoreApp } from "@veynode/protocol"
 
 import { type Place, placeKey } from "../../data/nodes"
 
@@ -33,6 +33,15 @@ export const appsQuery = ([place]: Place[]) =>
     queryFn: () => place!.node.request("store/apps", {}),
     enabled: place !== undefined,
     staleTime: 10 * 60_000,
+  })
+
+/** Which version of an App that computer has, and which there is. A new start may have brought another. */
+export const versionQuery = (place: Place, server: McpServerInfo | undefined) =>
+  queryOptions({
+    queryKey: ["app-version", placeKey(place), server?.name, server?.target, server?.status === "ready"],
+    queryFn: () => place.node.request("server/version", { name: server!.name }),
+    enabled: server !== undefined && server.status !== "connecting" && place.view.protocol >= APP_VERSIONS_SINCE,
+    placeholderData: (last) => last,
   })
 
 export const appPictureQuery = ([place]: Place[], app: StoreApp) =>

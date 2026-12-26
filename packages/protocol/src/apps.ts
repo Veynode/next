@@ -56,6 +56,9 @@ export type McpServerInfo = {
   needsClient?: string | undefined;
 };
 
+/** `newest`: only of one that gets it when it starts anew. Both are undefined where that is not known. */
+export type ServerVersion = { installed?: string | undefined; newest?: string | undefined };
+
 /** Whether agents on the person's other computers can use it now. */
 export const isOpenToAgents = ({ shared, switchedOff, status }: McpServerInfo): boolean =>
   shared === true && !switchedOff && status !== "sign_in";

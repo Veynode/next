@@ -1,5 +1,5 @@
 import type { AskingDevice, MyAccount, SignedInAs } from "./account";
-import type { AppPage, AppResult, AppView, McpServerInfo, ServerTools, StoreApp } from "./apps";
+import type { AppPage, AppResult, AppView, McpServerInfo, ServerTools, ServerVersion, StoreApp } from "./apps";
 import type { ComputerUse, ComputerUseStatus, DiskAccess, ScreenAnswer } from "./computer-use";
 import type { Computer } from "./computers";
 import type { Appearance, Config } from "./config";
@@ -146,6 +146,8 @@ export type Results = {
   /** The id of its tab. Null: as above. */
   "server/sign_in_tab": string | null;
   "server/connect": null;
+  "server/version": ServerVersion;
+  "server/update": null;
   "server/logo": string | null;
   "server/stay": null;
   "server/tools": ServerTools;

@@ -1,6 +1,15 @@
 import type { CallToolResult, Client, StreamableHTTPClientTransport, Tool } from "@modelcontextprotocol/client";
 import type { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import type { AppCsp, AppEntry, AppResult, AppView, FileApp, McpServerConfig, McpServerInfo } from "@veynode/protocol";
+import type {
+  AppCsp,
+  AppEntry,
+  AppResult,
+  AppView,
+  FileApp,
+  McpServerConfig,
+  McpServerInfo,
+  ServerVersion,
+} from "@veynode/protocol";
 import { homedir } from "node:os";
 
 import { version } from "../../package.json";
@@ -8,6 +17,7 @@ import { endTree, isWindows, withSearchPath } from "../programs";
 import { wordsOf } from "./config";
 import { FILE_APPS, filesOf } from "./file-apps";
 import { iconOf } from "./logo";
+import { ASK_NPM, packageOf, versionOf } from "./npx";
 import type { SignIn } from "./sign-in";
 
 /** What Veynode says it can show. Without this a server offers no Apps. */
@@ -108,6 +118,8 @@ export class McpServer {
       ...(this.signIn?.needsClient && { needsClient: this.signIn.back }),
     };
   }
+
+  version = (): Promise<ServerVersion> => versionOf(this.config, environment());
 
   get isOn(): boolean {
     return !this.#switchedOff;
@@ -348,7 +360,7 @@ async function transportTo(
   }
   const { StdioClientTransport } = await import("@modelcontextprotocol/client/stdio");
   const [command = "", ...args] = wordsOf(config.command);
-  const env = { ...environment(), ...config.env };
+  const env = { ...environment(), ...(packageOf(config.command)?.isLatest && ASK_NPM), ...config.env };
   return new StdioClientTransport({ command, args, cwd: homedir(), env, stderr: "pipe" });
 }
 

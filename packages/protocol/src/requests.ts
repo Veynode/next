@@ -587,6 +587,10 @@ const requestSchemas = {
   "server/sign_in_tab": signIn,
   /** Connects again, and reads its tools again. */
   "server/connect": z.object({ name: serverName }),
+  /** Which version it is, of one that `npx` starts. It takes a moment, as npm is asked. */
+  "server/version": z.object({ name: serverName }),
+  /** Starts it anew, with the newest version. It answers when that runs. */
+  "server/update": z.object({ name: serverName }),
   /** Its own icon, or the logo of the service behind its address, as a data URL. Null: it has none. */
   "server/logo": z.object({ name: serverName }),
   /** One of its Apps is in front of the person: it is not to rest yet. Asked now and then. `of`: as in `bench/open`. */

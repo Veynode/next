@@ -1,10 +1,20 @@
 import type { OverlayComponent } from "@veynode/navigation/react"
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { McpServerInfo, StoreApp } from "@veynode/protocol"
-import { Button, DialogSubject, Spinner } from "@veynode/ui"
+import {
+  Button,
+  DialogSubject,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Spinner,
+} from "@veynode/ui"
+import { EllipsisIcon } from "lucide-react"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
+import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { useServerSignIn, whyNoSignIn } from "../../shell/server-sign-in"
@@ -12,7 +22,7 @@ import { takeAway } from "../../shell/take-away"
 import { neededSystem, runsOn, serverOf, stateOf, wantsSignIn } from "./apps"
 import { StoreAppIcon, StoreAppPicture } from "./AppShelf"
 import { Facts } from "./parts"
-import { appsQuery } from "./queries"
+import { appsQuery, versionQuery } from "./queries"
 import { useInstallApp } from "./use-install-app"
 
 /** One App of the Marketplace, `overlay.param`, and the computers it can be on. */
@@ -75,6 +85,14 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
   const { install, isInstalling } = useInstallApp(app, place)
   const server = serverOf(app, place)
   const canRun = runsOn(app, place)
+  const queries = useQueryClient()
+  const { data: { installed, newest } = {} } = useQuery(versionQuery(place, server))
+  const { mutate: update, isPending: isUpdating } = useMutation({
+    ...nodeMutation("server/update", place.node),
+    onSettled: () => queries.invalidateQueries({ queryKey: ["app-version", placeKey(place)] }),
+  })
+  const isOld = installed !== undefined && newest !== undefined && installed !== newest
+  const hasUpdate = server !== undefined && !server.switchedOff && (isOld || isUpdating)
   const why =
     server?.status === "failed" ? server.error : server && wantsSignIn(server) ? whyNoSignIn(place) : undefined
   if (isOnly && !server && canRun)
@@ -83,16 +101,16 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
         Install
       </Button>
     )
-  // On a phone three buttons, or a reason beside two, would leave no room for the name.
-  const wraps = server && stateOf(server) !== "Installed" && stateOf(server) !== "Starting"
+  const versions = isOld ? `${installed} → ${newest}` : installed
+  const state = server && [stateOf(server) === "Installed" && isOld ? undefined : stateOf(server), versions]
   return (
-    <div className={`flex min-h-11 items-center gap-2.5 text-sm max-md:text-base ${wraps ? "max-md:flex-wrap" : ""}`}>
+    <div className="flex min-h-11 items-center gap-2.5 text-sm max-md:text-base">
       <ComputerIcon place={place} size={24} />
-      <div className={`min-w-0 flex-1 ${wraps ? "max-md:basis-[calc(100%-34px)]" : ""}`}>
+      <div className="min-w-0 flex-1">
         <span className="block truncate">{place.name}</span>
         {server && (
           <span className="block text-muted-foreground wrap-anywhere max-md:text-sm" aria-live="polite">
-            {stateOf(server)}
+            {state?.filter(Boolean).join(" · ")}
             {server.switchedOff ? " in Settings, MCP servers" : why && `: ${why}`}
           </span>
         )}
@@ -101,7 +119,17 @@ function OnComputer({ app, place, isOnly }: { app: StoreApp; place: Place; isOnl
         )}
       </div>
       {server && (
-        <div className={`flex flex-none gap-2.5 ${wraps ? "max-md:w-full max-md:pl-[34px]" : ""}`}>
+        <div className="flex flex-none items-center gap-1">
+          {hasUpdate && (
+            <Button
+              size="sm"
+              aria-label={`Update on ${place.name}`}
+              busy={isUpdating}
+              onClick={() => update({ name: server.name })}
+            >
+              Update
+            </Button>
+          )}
           <Manage place={place} server={server} />
         </div>
       )}
@@ -131,22 +159,30 @@ function Manage({ place, server }: { place: Place; server: McpServerInfo }) {
           Sign in
         </Button>
       )}
-      <Button
-        size="sm"
-        variant="outline"
-        aria-label={`Edit on ${place.name}`}
-        onClick={() => navigator.openOverlay("server-edit", { param: `${placeKey(place)} ${name}` })}
-      >
-        Edit
-      </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        aria-label={`Remove from ${place.name}`}
-        onClick={() => takeAway("server", name, name, place.node)}
-      >
-        Remove
-      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon"
+              className="-mr-2 max-md:-mr-3"
+              aria-label={`More about it on ${place.name}`}
+            />
+          }
+        >
+          <EllipsisIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-48">
+          <DropdownMenuItem
+            onClick={() => navigator.openOverlay("server-edit", { param: `${placeKey(place)} ${name}` })}
+          >
+            Edit
+          </DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onClick={() => takeAway("server", name, name, place.node)}>
+            Remove
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </>
   )
 }
