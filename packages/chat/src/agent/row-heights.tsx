@@ -9,6 +9,7 @@ import type { ChatTakeover } from "../model"
 import { readTakeover } from "../parts/takeover-height"
 import { TakeoverCard } from "../parts/TakeoverCard"
 import { AgentRow, NONE } from "./AgentRow"
+import { mentionsIn } from "./mentions"
 import { labelOf } from "./option-label"
 import { madeHeight, sentHeight, sizeAt } from "./picture-size"
 import { answeredOf } from "./QuestionCard"
@@ -117,6 +118,8 @@ const prompt: Sample<(item: PromptItem, time: boolean, density?: number) => numb
       ])
     }
     return (item, time, density) => {
+      // Their signs are wider than an @.
+      if (mentionsIn(item.text, item.mentions ?? []).length > 0) return undefined
       const loose = loosePictures(item).map(([, image]) => image)
       const parts = [
         ...(loose.length > 0

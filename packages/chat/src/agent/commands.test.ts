@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { askedAfresh, commandIn, withCommand } from "./commands"
+import { askedAfresh, commandIn, commandsIn, withCommand } from "./commands"
 
 const command = (name: string) => ({ name, description: "" })
 const commands = ["compact", "pdf", "plan", "$deploy"].map(command)
@@ -22,4 +22,11 @@ test("a new chat begins with what comes after the command, unless the agent has 
     expect(askedAfresh(text, commands)).toBeUndefined()
   expect(askedAfresh("/new", [command("new")])).toBeUndefined()
   expect(askedAfresh("/clear", [command("new")])).toBe("")
+})
+
+test("commands are found at the start and behind a space, and not in a path", () => {
+  const found = (text: string) =>
+    commandsIn(text, [...commands, command("btw")], commands).map(({ from, to }) => text.slice(from, to))
+  expect(found("/btw run /pdf, then /$deploy")).toEqual(["/btw", "/pdf", "/$deploy"])
+  expect(found("Say /btw, /pdfs, /pdf/a and src/plan")).toEqual([])
 })

@@ -2,8 +2,8 @@ import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } fro
 
 import { placesOf, type Span } from "./places"
 
-/** A name in the words that begins with a sign, and the icon that is drawn over the sign. */
-export type Mark = Span & { icon: ReactNode }
+/** A name in the words that begins with a sign, and the icon that is drawn over the sign. Without one the sign stays. */
+export type Mark = Span & { icon?: ReactNode }
 
 type Props = { editor: RefObject<HTMLTextAreaElement | null>; text: string; marks: Mark[] }
 
@@ -45,9 +45,12 @@ export function Marks({ editor, text, marks }: Props) {
     const observer = new ResizeObserver(draw)
     observer.observe(field)
     field.addEventListener("scroll", scroll, { passive: true })
+    // The font of the signs is there only once it was asked for.
+    document.fonts.addEventListener("loadingdone", draw)
     return () => {
       observer.disconnect()
       field.removeEventListener("scroll", scroll)
+      document.fonts.removeEventListener("loadingdone", draw)
     }
   }, [editor, text, marks])
   return (
@@ -61,11 +64,14 @@ export function Marks({ editor, text, marks }: Props) {
       </div>
       <div data-slot="composer-marks" aria-hidden>
         <div ref={over}>
-          {drawn.map(({ sign, icon }, i) => (
-            <span key={i} data-slot="composer-mark-icon" style={boxOf(sign)}>
-              {icon}
-            </span>
-          ))}
+          {drawn.map(
+            ({ sign, icon }, i) =>
+              icon && (
+                <span key={i} data-slot="composer-mark-icon" style={boxOf(sign)}>
+                  {icon}
+                </span>
+              ),
+          )}
         </div>
       </div>
     </>

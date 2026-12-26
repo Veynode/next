@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { mentionsIn } from "./mentions"
+import { erasedAt, mentionsIn } from "./mentions"
 
 const found = (text: string, ...names: string[]) =>
   mentionsIn(
@@ -20,4 +20,12 @@ test("names and paths are found where they stand, and what only looks like one i
     "@package.json",
   ])
   expect(found("Use @veynode/ui, ask @jayden or a@b.ts, @Terminal")).toEqual([])
+})
+
+test("a name is erased as a whole, from its end, its start and within", () => {
+  const found = [{ from: 3, to: 9 }]
+  const erases = (key: string) => [2, 3, 5, 9, 10].filter((caret) => erasedAt(found, caret, key))
+  expect(erases("Backspace")).toEqual([5, 9])
+  expect(erases("Delete")).toEqual([3, 5])
+  expect(erases("a")).toEqual([])
 })

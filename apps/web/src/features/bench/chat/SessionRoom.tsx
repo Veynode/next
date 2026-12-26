@@ -268,6 +268,7 @@ export function SessionRoom({ session, action }: { session: Session; action?: Re
                       onSendNow: sendNow,
                       onTakeLater: (id) => void takeBack([id]),
                     }}
+                    commands={state.commands}
                     shining={wordsThatShine(state.config)}
                     tasks={state.tasks}
                     onStopTask={onStopTask}

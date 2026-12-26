@@ -2,6 +2,8 @@ import { type FarMention, type Mention as Named, mentionPattern } from "@veynode
 import { AppSticker, fileSticker, Mention, ShiningText, Sticker, type StickerKind } from "@veynode/ui"
 import { createContext, type ReactNode, use } from "react"
 
+import { CommandsContext, commandsIn } from "./commands"
+
 const kinds: Record<Exclude<Named["kind"], "server">, StickerKind> = {
   terminal: "terminal",
   web: "globe",
@@ -50,6 +52,14 @@ export function mentionsIn<T extends { name: string }>(text: string, known: T[])
   return found.toSorted((a, b) => a.from - b.from)
 }
 
+/** The name that Backspace, or Delete, would take a letter of with the caret there: it goes as a whole. */
+export const erasedAt = <T extends { from: number; to: number }>(found: T[], caret: number, key: string) =>
+  key === "Backspace"
+    ? found.find(({ from, to }) => from < caret && caret <= to)
+    : key === "Delete"
+      ? found.find(({ from, to }) => from <= caret && caret < to)
+      : undefined
+
 /**
  * What the words name on other computers. What is offered under a name now goes before what it was when it was `noted`:
  * the person sees that one.
@@ -67,21 +77,33 @@ export const PathIcon = ({ path, size }: { path: string; size: number }) => (
   <Sticker kind={path.endsWith("/") ? "folder" : fileSticker(path)} size={size} flat={false} />
 )
 
-/** Over the @, which is about as wide. */
-const SIZE = 14
+/** In the words, here and in the composer. */
+const SIZE = 22
 
-/** What the person said: names with their icons, and the words that shine. */
+/** Those of the commands that are in no name: a path may have a space and a slash. */
+export const apartFrom = <T extends { from: number; to: number }>(
+  names: { from: number; to: number }[],
+  commands: T[],
+) => commands.filter((one) => names.every(({ from, to }) => to <= one.from || one.to <= from))
+
+/** What the person said: names with their icons, commands, and the words that shine. */
 export function SaidText({ text, mentions, words }: { text: string; mentions: Named[]; words: RegExp | undefined }) {
   const iconOf = use(MentionIconContext)
-  const found = mentionsIn(text, mentions)
+  const commands = use(CommandsContext)
+  const names = mentionsIn(text, mentions).map(({ from, to, known, path }) => ({
+    ...{ from, to },
+    icon: known ? iconOf(known, SIZE) : <PathIcon path={path} size={SIZE} />,
+  }))
+  const inWords = apartFrom(names, commandsIn(text, commands)).map((one) => ({ ...one, icon: undefined }))
+  const found = [...names, ...inWords].toSorted((a, b) => a.from - b.from)
   let at = 0
-  const parts = found.map(({ from, to, known, path }) => {
+  const parts = found.map(({ from, to, icon }) => {
     const before = text.slice(at, from)
     at = to
     return [
       <ShiningText key={`${from} before`} text={before} words={words} />,
-      <Mention key={from} icon={known ? iconOf(known, SIZE) : <PathIcon path={path} size={SIZE} />}>
-        {text.slice(from + 1, to)}
+      <Mention key={from} icon={icon}>
+        {text.slice(icon ? from + 1 : from, to)}
       </Mention>,
     ]
   })

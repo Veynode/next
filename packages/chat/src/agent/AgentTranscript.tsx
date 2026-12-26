@@ -1,4 +1,4 @@
-import type { BackgroundTask } from "@veynode/protocol"
+import type { BackgroundTask, Command } from "@veynode/protocol"
 import { use, useEffect, useMemo, useRef, useState } from "react"
 
 import { AppsContext } from "../apps/AppCard"
@@ -14,10 +14,13 @@ import { isStill, isUnanswered, roomHeldFor, rowsOf } from "./rows"
 import { type Timeline, type TimelineItem, waits } from "./timeline"
 import type { TaskActions } from "./TaskRow"
 import { TurnEnd } from "./TurnEnd"
+import { CommandsContext } from "./commands"
 import { ShiningContext } from "./ultracode"
 import { useDensity } from "./use-density"
 import { WaitingPrompts, type WaitingPromptsProps } from "./WaitingPrompts"
 import { TasksContext } from "./workflow"
+
+const NO_COMMANDS: Command[] = []
 
 export type AgentTranscriptProps = ReadingPlace &
   RowParts & {
@@ -40,6 +43,8 @@ export type AgentTranscriptProps = ReadingPlace &
     earlierComes?: boolean | undefined
     /** The App that runs in the conversation itself, by its id, and how high it is. */
     inline?: { id: string; height: number } | undefined
+    /** The commands of the agent: a prompt that names one shows it. */
+    commands?: Command[] | undefined
     /** The words that do something in a prompt to this agent (see `wordsThatShine`). */
     shining?: RegExp | undefined
     /** What the agent does in the background. Undefined: nobody knows. */
@@ -71,6 +76,7 @@ export function AgentTranscript({
   inline,
   cwd,
   retrying,
+  commands = NO_COMMANDS,
   shining,
   tasks,
   onStopTask,
@@ -159,63 +165,65 @@ export function AgentTranscript({
         onChat,
       }}
     >
-      <ShiningContext value={shining}>
-        <TasksContext value={known}>
-          <MessageList
-            rows={rows}
-            samples={agentSamples}
-            height={(row, width, by) => agentRowHeight(row, width, by, apps)}
-            arrivals={arrivals}
-            still={timeline.seq <= opened}
-            holdsRoom={roomHeldFor(timeline)}
-            onEarlier={timeline.earlier && onEarlier}
-            onLater={cut && onLater}
-            onToEnd={cut && onToEnd}
-            earlierComes={earlierComes}
-            asks={rows.find(({ item, nested }) => waits(item) || nested.some(waits))?.id ?? cut?.find(waits)?.id}
-            quoting={quoting}
-            goTo={goTo}
-            {...place}
-            after={
-              end && (
+      <CommandsContext value={commands}>
+        <ShiningContext value={shining}>
+          <TasksContext value={known}>
+            <MessageList
+              rows={rows}
+              samples={agentSamples}
+              height={(row, width, by) => agentRowHeight(row, width, by, apps)}
+              arrivals={arrivals}
+              still={timeline.seq <= opened}
+              holdsRoom={roomHeldFor(timeline)}
+              onEarlier={timeline.earlier && onEarlier}
+              onLater={cut && onLater}
+              onToEnd={cut && onToEnd}
+              earlierComes={earlierComes}
+              asks={rows.find(({ item, nested }) => waits(item) || nested.some(waits))?.id ?? cut?.find(waits)?.id}
+              quoting={quoting}
+              goTo={goTo}
+              {...place}
+              after={
+                end && (
+                  <>
+                    <LastLine
+                      end={end}
+                      at={still ? timeline.at : undefined}
+                      again={again}
+                      arrives={end.item.kind === "prompt" && end.item.seq > opened && !again}
+                      // Why it takes long is said then.
+                      unanswered={!retrying && isUnanswered(timeline) ? { onChangeModel, onRetry } : undefined}
+                    />
+                    {waiting && <WaitingPrompts {...waiting} />}
+                  </>
+                )
+              }
+            >
+              {({ item, steps, still, fails, pictures, nested, time, live, running, ends, endedAt, latest }) => (
                 <>
-                  <LastLine
-                    end={end}
-                    at={still ? timeline.at : undefined}
-                    again={again}
-                    arrives={end.item.kind === "prompt" && end.item.seq > opened && !again}
-                    // Why it takes long is said then.
-                    unanswered={!retrying && isUnanswered(timeline) ? { onChangeModel, onRetry } : undefined}
+                  <AgentRow
+                    item={item}
+                    steps={steps}
+                    still={still}
+                    fails={fails}
+                    pictures={pictures}
+                    nested={nested}
+                    time={time}
+                    live={live}
+                    running={running}
+                    cwd={cwd}
+                    onAnswer={onAnswer}
+                    onPicture={onPicture}
+                    onSteps={onSteps}
                   />
-                  {waiting && <WaitingPrompts {...waiting} />}
+                  {ends && <TurnEnd words={ends} at={endedAt} latest={latest} />}
                 </>
-              )
-            }
-          >
-            {({ item, steps, still, fails, pictures, nested, time, live, running, ends, endedAt, latest }) => (
-              <>
-                <AgentRow
-                  item={item}
-                  steps={steps}
-                  still={still}
-                  fails={fails}
-                  pictures={pictures}
-                  nested={nested}
-                  time={time}
-                  live={live}
-                  running={running}
-                  cwd={cwd}
-                  onAnswer={onAnswer}
-                  onPicture={onPicture}
-                  onSteps={onSteps}
-                />
-                {ends && <TurnEnd words={ends} at={endedAt} latest={latest} />}
-              </>
-            )}
-          </MessageList>
-          <Heard timeline={timeline} opened={opened} />
-        </TasksContext>
-      </ShiningContext>
+              )}
+            </MessageList>
+            <Heard timeline={timeline} opened={opened} />
+          </TasksContext>
+        </ShiningContext>
+      </CommandsContext>
     </RowContexts>
   )
 }

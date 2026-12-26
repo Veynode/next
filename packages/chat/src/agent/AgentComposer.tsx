@@ -1,7 +1,16 @@
 import type { Command, PromptContent, SessionState } from "@veynode/protocol"
 import { Spinner, toast } from "@veynode/ui"
 import { XIcon } from "lucide-react"
-import { use, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import {
+  type ComponentProps,
+  use,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react"
 
 import { useElsewhere } from "../apps/AppCard"
 import { Composer } from "../composer/Composer"
@@ -10,9 +19,9 @@ import { shellIn } from "./asked"
 import { AttachedFile } from "./AttachedFile"
 import { attach, MOST_BYTES, PICTURE_TYPES, sizeOf, weightOf } from "./attachments"
 import type { OnConfigure } from "./choices"
-import { askedAfresh, withCommand } from "./commands"
+import { askedAfresh, commandsIn, withCommand } from "./commands"
 import { ConfigBar, type ConfigBarProps } from "./ConfigBar"
-import { farIn, MentionIconContext, mentionsIn, PathIcon } from "./mentions"
+import { apartFrom, erasedAt, farIn, MentionIconContext, mentionsIn, PathIcon } from "./mentions"
 import { shownOf, unsentId } from "./pictures"
 import { CardPicture } from "./PictureTiles"
 import { askedAside } from "./prompt-text"
@@ -160,10 +169,12 @@ export function AgentComposer({
   // Its tab was closed, or its computer is away.
   const noted = named.map((far) => ({ name: far.name, icon: iconOf(far, 20), far }))
   const found = mentionsIn(text, [...nameable, ...noted]).filter(({ known }) => !isAside || !known || isNear(known))
-  const marks = found.map(({ from, to, known: one, path }) => ({
+  const inWords = apartFrom(found, commandsIn(text, commands, state.commands))
+  const names = found.map(({ from, to, known: one, path }) => ({
     ...{ from, to },
     icon: one ? one.icon : <PathIcon path={path} size={20} />,
   }))
+  const marks: ComponentProps<typeof Composer>["marks"] = [...names, ...inWords]
   const elsewhere = useElsewhere()
   const recall = useRecall(onRecall, (words) => {
     menu.close(words)
@@ -286,6 +297,14 @@ export function AgentComposer({
     if (event.defaultPrevented) return
     const withControl = event.ctrlKey || event.metaKey
     const { selectionStart: from, selectionEnd: to } = event.currentTarget
+    const erased = shell === undefined && !withControl && from === to ? erasedAt(marks, from, key) : undefined
+    if (erased) {
+      event.preventDefault()
+      event.currentTarget.setSelectionRange(erased.from, erased.to)
+      // The only way to change a field that the browser can undo.
+      document.execCommand("delete")
+      return
+    }
     if (key === "ArrowUp" || key === "ArrowDown") {
       const takesBack = key === "ArrowUp" && waits && !withControl && !event.shiftKey && !event.altKey
       if (!takesBack || !isAtTop(event.currentTarget)) return recall(event)

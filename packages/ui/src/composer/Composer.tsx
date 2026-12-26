@@ -171,10 +171,10 @@ export function Composer({
               stacked && !add && "-ml-3",
             )}
           >
-            {marks && marks.length > 0 && <Marks editor={input} text={text} marks={marks} />}
             <textarea
               ref={input}
               data-slot="composer-editor"
+              data-marked={marks?.length ? "" : undefined}
               rows={1}
               enterKeyHint="enter"
               value={text}
@@ -209,6 +209,8 @@ export function Composer({
                 stacked && (top ? "rounded-b-[22px]" : "rounded-2xl"),
               )}
             />
+            {/* Behind the field, which has to be there when they are first drawn. */}
+            {marks && marks.length > 0 && <Marks editor={input} text={text} marks={marks} />}
             {offer !== undefined && (
               <button
                 type="button"

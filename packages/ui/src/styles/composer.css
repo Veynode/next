@@ -72,23 +72,32 @@ html[data-stack-tight] [data-slot="composer"] {
 html[data-stack-tight] [data-slot="composer"] [data-slot="composer-marks"] {
   mask-image: none;
 }
+/* Any other @ in the same words gets as wide, which is rare. */
+[data-slot="composer-editor"][data-marked] {
+  font-family: "Mention Sign", var(--font-sans);
+  /* The ground of a name takes some of the space beside it. */
+  word-spacing: 1px;
+}
 [data-slot="composer-mark"],
 [data-slot="composer-mark-icon"] {
   position: absolute;
   background: color-mix(in srgb, var(--foreground) 7%, var(--raised));
 }
 [data-slot="composer-mark"] {
-  border-radius: 5px;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--foreground) 7%, var(--raised));
+  /* More on the right: an icon has an empty edge of its own. */
+  box-sizing: content-box;
+  margin: -2px -4px -2px -3px;
+  padding: 2px 4px 2px 3px;
+  border-radius: 6px;
 }
 [data-slot="composer-mark-icon"] {
   display: grid;
-  place-content: center;
+  place-content: center start;
 
   > * {
-    /* From 20px, as the lists have it, and away from the name. */
-    scale: 0.7;
-    translate: -2px;
+    /* From 20px, as the lists have it, to 22px. */
+    scale: 1.1;
+    transform-origin: left;
     /* A picture would be made as narrow as the sign, and keep its height. */
     max-width: none;
   }

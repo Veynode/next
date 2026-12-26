@@ -353,25 +353,36 @@ html[data-pressed] :where(a, button):focus-visible {
   color: var(--primary);
   background: var(--primary-foreground);
 }
-/* A name after an @. Its ground is a shadow and no padding, so that the words stay where they are. */
+/* The @ of a name, as wide as an icon and the space behind it: a field can only be told so by a font. This one has
+   nothing but an @ in the middle of 1.6em, drawn for it. */
+@font-face {
+  font-family: "Mention Sign";
+  src: url("data:font/woff2;base64,d09GMgABAAAAAAJ0AAoAAAAABBgAAAIqAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAANAqDPIMrATYCJAMGCwYABCAFbwcgG00DoI7RJ8sVcc0zlyOukHh4Wmvvz8wJItrEEkQ2kj1lzWXblYQlEoSsMzBOJ/q2k9SgKOS/3YlqUP3+/qa+Z42F35uEIbepCzdgPhZQlGX0gbowouWl29wW5VPgZWB+ndEf5W4TAzoKtwc8A0Cz4Zo3K4y14Ru5TUzCZNEsMyEQxaaiwCibWjmrAwFFFWViiwMUl9C82BZJGkQ8ns6Js729NViCLWosAoFQyNUyTnaKlZUNzcHo6+vp6e3t7+8MMB0RicRiCwu9i4tDQICPj5eXn58TqFqjUShM5bFYKpUMIDmnUDAYnGg+X69XO9jYWFnZKbVaLhezxmQqlVKA/LhazWbzozgcjUZha2lpbW2v0ul4vAwA8ITApDJ0dgoc0SOFHEUqvpfHAsb5B03c/x848WwomD++ePo+P5qrd/ldTMANHBNL3x37XgSFY8uXvw9vh3sHsNC7tqpCD/Zpt+NpBbx3x29bNmyOHzUrwvLbKwoimPdjAR+dsKVTd4iwaRduSqppb69JMsHbJ6EH1GYJ1vZOSaysTKRctbWF/rrI0L65LKRP37BkRqOMdTOdTnHwdDKuaHvP2GIx+6xXu+IMqUAgeLadqkzBO/4hcv6CzyjWdtgBFtdbyFm6QJaKvDuTdJskE8UbgkeRYADcoSatspKoKk6K6zDKNkt6BnlUhoRFM6yTcXvvnpyXdP4/XXRAkCzFKuUpETKBS8OcLFwWP16lUJpyYA4AAA==")
+    format("woff2");
+  unicode-range: U+40;
+}
+/* A name after an @. Its ground is 2px more than its padding: more on the right, as an icon has an empty edge of its own. */
 [data-slot="mention"] {
+  padding: 0 2px 0 1px;
   border-radius: 5px;
   background: color-mix(in srgb, currentColor 14%, transparent);
   box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 14%, transparent);
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
+[data-slot="mention"][data-plain] {
+  padding: 0;
+}
 [data-slot="mention-sign"] {
   position: relative;
+  font-family: "Mention Sign", var(--font-sans);
   -webkit-text-fill-color: transparent;
 }
 [data-slot="mention-icon"] {
   position: absolute;
   inset: 0;
   display: grid;
-  place-content: center;
-  /* Away from the name. */
-  translate: -2px;
+  place-content: center start;
 
   > * {
     /* A picture would be made as narrow as the sign, and keep its height. */
