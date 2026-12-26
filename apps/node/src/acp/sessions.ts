@@ -109,7 +109,10 @@ export class Sessions {
       if (which === "servers") this.serversChanged();
     });
     agents.onChange((stale) => {
-      for (const one of agentsOf()) if (stale !== undefined && one.session.agent === stale) one.agentChanged();
+      if (stale === undefined) return;
+      const isHere = agents.find(stale)?.installed?.() !== false;
+      if (isHere) this.#begunAnew(stale);
+      else for (const one of agentsOf()) if (one.session.agent === stale) one.agentChanged();
     });
     const records = store.all();
     this.global = new Global(this.#around, records.find(({ isSidebar }) => isSidebar) ?? this.#newGlobal());
@@ -437,9 +440,14 @@ export class Sessions {
   }
 
   /** The same for one that somebody has signed in to, with nothing to see but the page for that. */
-  async signInUnseen(agent: string, isAway: boolean, onPage: (page: SignInPage) => void): Promise<void> {
+  async signInUnseen(
+    agent: string,
+    isAway: boolean,
+    attempt: string,
+    onPage: (page: SignInPage) => void,
+  ): Promise<void> {
     const program = this.#programOf(agent);
-    await this.#agents.going.run(agent, isAway ? "away" : "here", onPage, (told) =>
+    await this.#agents.going.run(agent, isAway ? "away" : "here", attempt, onPage, (told) =>
       signInItself(program, isAway, told),
     );
     this.#begunAnew(agent);

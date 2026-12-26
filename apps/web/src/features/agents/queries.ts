@@ -16,6 +16,8 @@ export const signInsQuery = ({ id, node }: Place, agent: string) =>
   queryOptions({
     queryKey: ["agent-sign-ins", id ?? null, agent],
     queryFn: () => node.request("agent/sign_ins", { id: agent }),
+    // Not again when the connection comes back, while the person is at it.
+    staleTime: Infinity,
     gcTime: 0,
   })
 

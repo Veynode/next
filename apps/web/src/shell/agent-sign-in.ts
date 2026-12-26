@@ -1,8 +1,7 @@
 import { queryOptions, useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query"
-import { SIGN_IN_WAYS_SINCE } from "@veynode/protocol"
 
 import { type Place, placeKey } from "../data/nodes"
-import { sessionPages, useAppNavigator } from "../navigation"
+import { useAppNavigator } from "../navigation"
 
 /** The agents there could be on that computer. The person may install one or sign in elsewhere, and come back. */
 export const agentsQuery = (place: Place) =>
@@ -22,20 +21,10 @@ export type SignInFor = "new" | "chat" | "key"
 export const signInParam = (place: Place, agent: string, why?: SignInFor) =>
   [agent, placeKey(place), ...(why ? [why] : [])].join(":")
 
-/** Opens the dialog that signs in to an agent. For a computer from before that, a terminal there. */
+/** Opens the dialog that signs in to an agent. */
 export function useAgentSignIn(place: Place) {
-  const { node, view } = place
   const navigator = useAppNavigator()
-  const { mutate, isPending } = useMutation({
-    mutationFn: (id: string) => node.request("agent/sign_in", { id }),
-    onSuccess: (terminal) =>
-      terminal && navigator.navigate(navigator.href(sessionPages.session, { sessionId: terminal.id })),
-  })
-  const signIn = (id: string, why?: SignInFor) =>
-    view.protocol >= SIGN_IN_WAYS_SINCE
-      ? navigator.openOverlay("agent-sign-in", { param: signInParam(place, id, why) })
-      : mutate(id)
-  return { signIn, isPending }
+  return (id: string, why?: SignInFor) => navigator.openOverlay("agent-sign-in", { param: signInParam(place, id, why) })
 }
 
 /** Has an agent on that computer update itself, with nothing to see but that it goes on: on each page that shows it. */

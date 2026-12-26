@@ -28,6 +28,8 @@ export const REFUSALS_SINCE = 90;
 export const SERVERS_ELSEWHERE_SINCE = 91;
 /** Since when every agent says how one signs in to it, and none needs a terminal for that which can do without. */
 export const SIGN_IN_WAYS_SINCE = 95;
+/** The answer about a sign-in to an agent that is not going on, and of whose end nothing is known. */
+export const NO_SIGN_IN = "This sign-in is over. Begin it again";
 /** Since when a computer says which version of an App it has, and gets a newer one: `server/version`, `server/update`. */
 export const APP_VERSIONS_SINCE = 94;
 /** Whether this version and that of somebody's `hello` still speak with each other. */

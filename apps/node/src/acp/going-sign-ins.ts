@@ -1,4 +1,4 @@
-import type { SignInPage } from "@veynode/protocol";
+import { NO_SIGN_IN, type SignInPage } from "@veynode/protocol";
 
 type OnPage = (page: SignInPage) => void;
 /** `takes`: is given what the person writes, for the agent. */
@@ -9,6 +9,8 @@ type Work = (told: {
 }) => Promise<void>;
 type Going = {
   how: string;
+  /** The names that the pages gave their request for it. */
+  attempts: Set<string>;
   over: Promise<void>;
   stop: () => void;
   hears: OnPage;
@@ -23,18 +25,22 @@ type Going = {
 export class GoingSignIns {
   readonly #going = new Map<string, Going>();
   /** How the last one to each agent ended, for a page that was not there then. */
-  readonly #ended = new Map<string, Promise<void>>();
+  readonly #ended = new Map<string, Pick<Going, "attempts" | "over">>();
 
   /**
    * `how`: one that is there and goes the same way is gone on with, as a phone may have dropped the whole app meanwhile,
    * and the code the person brings is for that one. Another ends.
    */
-  async run(id: string, how: string, onPage: OnPage, work: Work): Promise<void> {
-    if (this.#going.get(id)?.how === how) return await this.join(id, onPage);
+  async run(id: string, how: string, attempt: string, onPage: OnPage, work: Work): Promise<void> {
+    const there = this.#going.get(id);
+    if (there?.how === how) {
+      there.attempts.add(attempt);
+      return await this.join(id, attempt, onPage);
+    }
     this.stop(id);
     const stop = new AbortController();
     const { promise: over, resolve, reject } = Promise.withResolvers<void>();
-    const going: Going = { how, over, stop: () => stop.abort(), hears: onPage };
+    const going: Going = { how, attempts: new Set([attempt]), over, stop: () => stop.abort(), hears: onPage };
     this.#going.set(id, going);
     this.#ended.delete(id);
     const told = (page: SignInPage) => {
@@ -48,21 +54,21 @@ export class GoingSignIns {
     } finally {
       if (this.#going.get(id) === going) {
         this.#going.delete(id);
-        this.#ended.set(id, over);
+        this.#ended.set(id, going);
       }
     }
   }
 
   /**
-   * Goes on with the one that is there, and hears its page again. One that is over ends as it did: whether somebody is
-   * signed in would not say it, as that may be the account from before.
+   * Goes on with the one that this attempt began, and hears its page again. One that is over ends as it did: whether
+   * somebody is signed in would not say it, as that may be the account from before.
    */
-  async join(id: string, onPage: OnPage): Promise<void> {
+  async join(id: string, attempt: string, onPage: OnPage): Promise<void> {
     const going = this.#going.get(id);
-    if (!going) {
+    if (!going?.attempts.has(attempt)) {
       const ended = this.#ended.get(id);
-      if (!ended) throw new Error("This sign-in is over. Begin it again");
-      return await ended;
+      if (!ended?.attempts.has(attempt)) throw new Error(NO_SIGN_IN);
+      return await ended.over;
     }
     going.hears = onPage;
     if (going.page) onPage(going.page);
@@ -72,8 +78,12 @@ export class GoingSignIns {
   /** The code that the page gave the person for the agent. */
   give(id: string, code: string): void {
     const give = this.#going.get(id)?.give;
-    if (!give) throw new Error("This sign-in is over. Begin it again");
+    if (!give) throw new Error(NO_SIGN_IN);
     give(code);
+  }
+
+  get isGoing(): boolean {
+    return this.#going.size > 0;
   }
 
   stop(id: string): void {

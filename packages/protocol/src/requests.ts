@@ -184,7 +184,9 @@ const requestSchemas = {
     id: z.string(),
     way: z.string().optional(),
     keys: pairs.optional(),
-    /** The one in a browser that was begun before the connection was lost, and none anew. */
+    /** A name of the page's own for this sign-in in a browser. */
+    attempt: z.string().max(100).optional(),
+    /** The `attempt` that was begun before the connection was lost, and none anew. */
     goesOn: z.boolean().optional(),
   }),
   /** What the page gave the person for the agent, where `agent_sign_in` said `takesCode`. */

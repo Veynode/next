@@ -24,13 +24,13 @@ export function FirstStep({ place, agent: { id, name } }: { place: Place; agent:
     ...agentsQuery(place),
     staleTime: ({ state }) => (lackOf(state.data, id) ? 0 : KEPT_MS),
   })
-  const { signIn, isPending } = useAgentSignIn(place)
+  const signIn = useAgentSignIn(place)
   const { update, isUpdating } = useAgentUpdate(place, id)
   const lack = lackOf(data, id)
   if (!lack) return null
   return lack === "update" ? (
     <Button busy={isUpdating} onClick={update}>{`Update ${name}`}</Button>
   ) : (
-    <Button busy={isPending} onClick={() => signIn(id)}>{`Sign in to ${name}`}</Button>
+    <Button onClick={() => signIn(id)}>{`Sign in to ${name}`}</Button>
   )
 }

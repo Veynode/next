@@ -23,6 +23,7 @@ export async function visit<T>(
 ): Promise<T> {
   // Only now: see the session's `#start`.
   const { connectAgent } = await import("./connection");
+  if (stopped?.aborted) throw new Error(`The sign-in to ${program.name} was stopped`);
   const cwd = mkdtempSync(join(tmpdir(), "veynode-agent-"));
   const process = new AbortController();
   const { promise: over, reject } = Promise.withResolvers<never>();

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
-import type { Agent, AgentSignIn } from "@veynode/protocol"
+import { type Agent, type AgentSignIn, NO_SIGN_IN, SIGN_IN_WAYS_SINCE } from "@veynode/protocol"
 import {
   Action,
   Actions,
@@ -21,7 +21,9 @@ import {
 import { CircleCheckIcon, KeyRoundIcon, SquareTerminalIcon, UserIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
+import { begunSignIn } from "../../data/begun-sign-in"
 import { Disconnected } from "../../data/link"
+import { madeId } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { GLOBAL, useAppNavigator } from "../../navigation"
 import { reconnected } from "../../shell/connected"
@@ -42,6 +44,18 @@ export const AgentSignInDialog: OverlayComponent = ({ overlay, close }) => {
   const [id = "", computer, why] = (overlay.param ?? "").split(":")
   const { place, missing } = usePlaceOf(computer)
   const agent = place?.view.agents.find((one) => one.id === id)
+  // Closed before that computer is there: the next one that is opened begins anew.
+  const isThere = agent !== undefined
+  const isOpen = useRef(false)
+  useEffect(() => {
+    isOpen.current = true
+    return () => {
+      isOpen.current = false
+      setTimeout(() => {
+        if (!isOpen.current && !isThere) begunSignIn.keep(`${id}:${computer}`, undefined)
+      })
+    }
+  }, [id, computer, isThere])
   if (!place || !agent)
     return (
       <Missing>{place?.view.status === "online" ? "This agent is not on that computer any more" : missing}</Missing>
@@ -51,7 +65,9 @@ export const AgentSignInDialog: OverlayComponent = ({ overlay, close }) => {
 
 const ICONS = { terminal: <SquareTerminalIcon />, browser: <UserIcon />, key: <KeyRoundIcon /> }
 
-type Begun = { way: AgentSignIn; keys?: Record<string, string> | undefined }
+/** `resumes`: what the page began before it was loaded anew. */
+type Resumed = { attempt: string; isOver?: boolean }
+type Begun = { way: AgentSignIn; keys?: Record<string, string> | undefined; resumes?: Resumed | undefined }
 
 /** The sign-in to each agent that was begun last. One before it ends for that, which is nothing to tell. */
 const lastBegun = new Map<string, Begun>()
@@ -63,6 +79,8 @@ function useSigningIn(place: Place, { id, name }: Agent, onTerminal: (sessionId:
   const queries = useQueryClient()
   const isShown = useRef(false)
   const { node } = place
+  // One from before that begins anew instead, which would end the one the person is at.
+  const canGoOn = place.view.protocol >= SIGN_IN_WAYS_SINCE
   const key = `${id}:${placeKey(place)}`
   useEffect(() => {
     isShown.current = true
@@ -71,39 +89,80 @@ function useSigningIn(place: Place, { id, name }: Agent, onTerminal: (sessionId:
       // Not when React only tries whether it comes back.
       setTimeout(() => {
         const begun = lastBegun.get(key)
-        if (isShown.current || begun?.way.place !== "browser" || elsewhere.has(key)) return
+        // Loaded anew, it may not have come to go on with it yet.
+        const kept = begunSignIn.read(key)
+        if (isShown.current || elsewhere.has(key)) return
+        begunSignIn.keep(key, undefined)
+        if (begun ? begun.way.place !== "browser" : !kept || kept.isOver) return
         lastBegun.delete(key)
-        void node.request("agent/sign_in_stop", { id }).catch(() => {})
+        const stop = () => node.request("agent/sign_in_stop", { id })
+        void stop().catch(async () => {
+          // With a line that was cut the computer has not heard it.
+          await reconnected(node)
+          if (!lastBegun.has(key)) await stop().catch(() => {})
+        })
       })
     }
   }, [key, id, node])
   return useMutation({
     mutationFn: async (begun: Begun) => {
-      const { way, keys } = begun
+      const { way, keys, resumes } = begun
+      const isInBrowser = way.place === "browser"
       const isLast = () => lastBegun.get(key) === begun
       lastBegun.set(key, begun)
       elsewhere.delete(key)
       node.forgetSignInPage(id)
-      let goesOn = false
+      let attempt = resumes?.attempt ?? madeId()
+      let goesOn = resumes !== undefined
+      let isLoadedAnew = goesOn
+      const keep = (isOver = false) =>
+        begunSignIn.keep(key, isInBrowser && canGoOn ? { attempt, way: way.id, at: Date.now(), isOver } : undefined)
+      const forget = () => {
+        lastBegun.delete(key)
+        elsewhere.delete(key)
+        begunSignIn.keep(key, undefined)
+      }
+      keep(resumes?.isOver)
       for (;;) {
         try {
+          // What was never sent has not begun either.
+          if (isInBrowser) await reconnected(node)
+          if (!isLast()) return undefined
           const answer = await node.request("agent/sign_in", {
             ...{ id, way: way.id },
             ...(keys && { keys }),
+            ...(isInBrowser && { attempt }),
             ...(goesOn && { goesOn }),
           })
           if (!isLast()) return undefined
-          lastBegun.delete(key)
+          forget()
+          if (isShown.current && answer === null) keep(true)
           return answer
         } catch (error) {
-          if (!isLast()) return undefined
-          if (!(error instanceof Disconnected) || way.place !== "browser") {
-            lastBegun.delete(key)
+          const isCut = error instanceof Disconnected && isInBrowser && canGoOn
+          if (!isCut) {
+            if (!isLast()) return undefined
+            const isUnknown = error instanceof Error && error.message === NO_SIGN_IN
+            // The page has heard already that somebody is signed in.
+            if (isUnknown && resumes?.isOver) {
+              forget()
+              if (isShown.current) keep(true)
+              return null
+            }
+            if (isLoadedAnew && isUnknown) {
+              attempt = madeId()
+              goesOn = isLoadedAnew = false
+              keep()
+              continue
+            }
+            forget()
             throw error
           }
           // A phone cuts the line while the person is on the page. The computer goes on with it.
           await reconnected(node)
+          if (!isLast()) return undefined
           goesOn = true
+          isLoadedAnew = false
         }
       }
     },
@@ -127,9 +186,9 @@ function SigningIn({ place, agent, why, close }: SigningInProps) {
   const signIn = useSigningIn(place, agent, (terminal) => navigator.navigate(linkTo(terminal)))
   // The way whose key is being written, or `null` when the person wants to see all of them.
   const [chosen, setChosen] = useState<AgentSignIn | null>()
-  const begin = (way: AgentSignIn, keys?: Record<string, string>) => {
+  const begin = (way: AgentSignIn, keys?: Record<string, string>, resumes?: Resumed) => {
     setChosen(way.place === "key" ? way : undefined)
-    if (way.place !== "key" || keys) signIn.mutate({ way, keys })
+    if (way.place !== "key" || keys) signIn.mutate({ way, keys, resumes })
   }
 
   // They have asked for it already: with nothing to choose it begins.
@@ -137,9 +196,12 @@ function SigningIn({ place, agent, why, close }: SigningInProps) {
   const begins = why !== "new" && isSettled && ways[0] && ways[0].place !== "key" ? ways[0] : undefined
   const hasBegun = useRef(false)
   useEffect(() => {
-    if (!begins || hasBegun.current) return
+    if (!ways || hasBegun.current) return
     hasBegun.current = true
-    begin(begins)
+    const before = begunSignIn.read(`${id}:${placeKey(place)}`)
+    const wayBefore = before && ways.find((way) => way.id === before.way)
+    if (wayBefore) begin(wayBefore, undefined, before)
+    else if (begins) begin(begins)
   })
 
   const { way: last } = signIn.variables ?? {}
@@ -165,7 +227,7 @@ function SigningIn({ place, agent, why, close }: SigningInProps) {
           </DialogDescription>
         )}
       </DialogHeader>
-      {error ? (
+      {error && !ways ? (
         <p className="text-sm wrap-anywhere text-destructive">{error.message}</p>
       ) : !ways ? (
         isPaused ? (
@@ -186,7 +248,8 @@ function SigningIn({ place, agent, why, close }: SigningInProps) {
             key={withKey.id}
             way={withKey}
             on={place.isHere ? "this computer" : place.name}
-            busy={signIn.isPending}
+            // One in the browser that still goes on gives way.
+            busy={signIn.isPending && last?.place === "key"}
             onKeys={(keys) => begin(withKey, keys)}
           />
           {others}
@@ -285,7 +348,8 @@ function Done({ place, agent: { id, name }, isKey, inChat, close }: DoneProps) {
 const LATE_MS = 12_000
 
 /** Whether the page leads back to an address that only the computer of the agent has. */
-const endsThere = (url: string) => /[/=]{1,2}(?:localhost|127\.0\.0\.1|\[::1\])/.test(decodeURIComponent(url))
+const endsThere = (url: string) =>
+  /(?:\/|=|%2F|%3D){1,2}(?:localhost|127\.0\.0\.1|\[::1\]|%5B::1%5D|%5B%3A%3A1%5D)/i.test(url)
 
 /** While the agent waits for the person on its page. It has opened that on its own computer, if that has a browser. */
 function InBrowser({ place, agent }: { place: Place; agent: string }) {
@@ -390,7 +454,11 @@ function CodeForm({ place: { node }, agent }: { place: Place; agent: string }) {
             id={id}
             autoComplete="one-time-code"
             value={code}
-            onChange={(e) => setCode(e.target.value)}
+            onChange={(e) => {
+              setCode(e.target.value)
+              // An agent may ask again after a wrong one.
+              giving.reset()
+            }}
           />
         )}
       </Labeled>

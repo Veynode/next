@@ -47,7 +47,7 @@ const AWAY_MS = 10_000
 /** One that is what the connection breaks at would come again and again. */
 const MOST_TRIES = 3
 /** `randomUUID` is only there over HTTPS. */
-const madeId = () => crypto.getRandomValues(new Uint32Array(4)).join("-")
+export const madeId = () => crypto.getRandomValues(new Uint32Array(4)).join("-")
 
 type Listener = () => void
 

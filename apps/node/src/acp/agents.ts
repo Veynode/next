@@ -192,6 +192,8 @@ const lastWords = (text: string): string => {
 };
 const updating = new Map<string, Promise<void>>();
 
+export const isUpdating = (): boolean => updating.size > 0;
+
 /** Has it update itself. Whoever asks meanwhile waits for the same. */
 export function updateAgent(program: AgentProgram): Promise<void> {
   const { id } = program;

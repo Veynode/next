@@ -21,13 +21,14 @@ agent({ name: "fake" })
     authMethods: [
       { id: "browser", name: "In the browser" },
       { id: "yes", name: "Says yes" },
+      { id: "waits", name: "Waits for the person" },
       { id: "key", name: "Key", type: "env_var", vars: [{ name: "FAKE_KEY" }] },
       { id: "terminal", name: "In a terminal", type: "terminal", args: ["--login"], env: { HOW: "it's me" } },
     ],
   }))
   .onRequest("authenticate", ({ params }) => {
     if (params.methodId === "browser") writeFileSync(file, "");
-    return {};
+    return params.methodId === "waits" ? new Promise(() => {}) : {};
   })
   .onRequest("session/new", () => {
     if (!existsSync(file) && process.env.FAKE_KEY !== "right") throw RequestError.authRequired();
@@ -70,6 +71,22 @@ test("an agent of one's own is there from then on, and is signed in to in the br
   await expect(agents.signIn(id, "yes", () => {})).rejects.toThrow("nobody is signed in");
   expect(await agents.signIn(id, "browser", () => {})).toBeNull();
   expect((await only()).signedIn).toBeUndefined();
+});
+
+test("a sign-in in the browser ends at once when it is stopped, or the person takes another way", async () => {
+  await add();
+  const { id } = await only();
+  const begin = () => agents.signIn(id, "waits", () => {}).catch((error: Error) => error.message);
+  await agents.signIns(id);
+  const first = begin();
+  // Before the agent runs.
+  await Promise.resolve();
+  agents.going.stop(id);
+  expect(await first).toContain("was stopped");
+  const second = begin();
+  await Promise.resolve();
+  await agents.signIn(id, "terminal", () => {});
+  expect(await second).toContain("was stopped");
 });
 
 test("which agents there are is known without starting any", async () => {
@@ -243,7 +260,7 @@ test("what an agent runs on may come only when it starts, and is then what start
     command: () => [runtime, join(home, "agent.ts")],
   };
   const ways = await visit(program, 20_000, NOBODY, ({ signIns }) => Promise.resolve(signIns.length));
-  expect(ways).toBe(4);
+  expect(ways).toBe(5);
 });
 
 test("a key is kept once the agent takes it, for each start and over an update, and goes with the agent", async () => {

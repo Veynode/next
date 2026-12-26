@@ -10,7 +10,7 @@ import { type AddedAgent, AddedAgentStore } from "../store/added-agents";
 import { tidyAway } from "../store/held";
 import { replaceFile } from "../store/json-file";
 import { agentInfo } from "./agent-info";
-import { type AgentProgram, installAgent, isInTerminal } from "./agents";
+import { type AgentProgram, environment, installAgent, isInTerminal, isUpdating } from "./agents";
 import type { AgentConnection } from "./connection";
 import { AUTH_REQUIRED, failureOf } from "./failures";
 import { install, runtimeFor, sizeOf } from "./install";
@@ -173,6 +173,11 @@ export class KnownAgents {
     return id === undefined ? this.#installing.size > 0 : this.#installing.has(id);
   }
 
+  /** What would be lost with the node: one is installed, updated or signed in to. */
+  get isAtWork(): boolean {
+    return this.isInstalling() || isUpdating() || this.going.isGoing;
+  }
+
   /** It is there when it is over. One of the registry has been started once then. */
   async install(id: string): Promise<void> {
     await (this.#installing.get(id) ?? this.#during(id, this.#install(id)));
@@ -276,11 +281,14 @@ export class KnownAgents {
     wayId: string,
     onPage: (page: SignInPage) => void,
     keys: Record<string, string> = {},
+    attempt = "",
   ): Promise<string | null> {
     const program = this.#added(id);
     if (!this.#ways.has(id)) await this.signIns(id);
     const way = this.#ways.get(id)?.find((one) => one.id === wayId);
     if (!way) throw new Error(`${program.name} has no such way to sign in`);
+    // The person has turned to another way.
+    if (way.place !== "browser") this.going.stop(id);
     if (way.place === "key") return await this.#signInWith(id, way, keys);
     if (way.command) {
       // In a file: a variable may be a secret, and the line stays readable.
@@ -291,14 +299,11 @@ export class KnownAgents {
       replaceFile(file, text);
       return line(file);
     }
-    await this.going.run(id, wayId, onPage, async ({ onPage: tell, signal }) => {
-      const catching = catchPages(withSearchPath(process.env).PATH, (url) => tell({ url }));
-      // Its own path wins, which is that of the system with its folder behind.
-      const caught = {
-        ...program,
-        name: program.name,
-        env: async () => ({ ...(await program.env?.()), ...catching.env }),
-      };
+    await this.going.run(id, wayId, attempt, onPage, async ({ onPage: tell, signal }) => {
+      const own: Record<string, string | undefined> = { ...environment(), ...(await program.env?.()) };
+      signal.throwIfAborted();
+      const catching = catchPages(own, (url) => tell({ url }));
+      const caught = { ...program, name: program.name, env: async () => ({ ...own, ...catching.env }) };
       try {
         const handlers = { ...NOBODY, onSignInPage: tell };
         const ask = ({ agent }: AgentConnection) => agent.request(methods.agent.authenticate, { methodId: wayId });
@@ -309,6 +314,8 @@ export class KnownAgents {
         catching.stop();
       }
     });
+    // Those that run are still with the account from before.
+    this.#tell(id);
     return null;
   }
 
@@ -451,17 +458,14 @@ export class KnownAgents {
 
   /** Starts it and begins a chat in an empty folder, which is where an agent says that nobody is signed in. */
   async #try(program: AgentProgram): Promise<boolean> {
-    return await visit(program, START_MS, NOBODY, async ({ agent, capabilities, signIns }, cwd) => {
+    return await visit(program, START_MS, NOBODY, async (connection, cwd) => {
       try {
-        const { sessionId } = await agent.request(methods.agent.session.new, { cwd, mcpServers: [] });
-        const { delete: canDelete } = (capabilities.sessionCapabilities ?? {}) as { delete?: object | null };
-        // Nobody is to find it among their chats.
-        if (canDelete) await agent.request("session/delete", { sessionId }).catch(() => undefined);
+        await beginChat(connection, cwd);
         return true;
       } catch (error) {
         if (!(error instanceof RequestError)) throw error;
         // Some do not say it as ACP has it, but only that something went wrong.
-        if (error.code === AUTH_REQUIRED || signIns.length > 0) return false;
+        if (error.code === AUTH_REQUIRED || connection.signIns.length > 0) return false;
         throw new Error(failureOf(error, program.name)?.words ?? error.message, { cause: error });
       }
     });
@@ -484,10 +488,17 @@ export class KnownAgents {
   }
 }
 
+/** Begins a chat only to see whether it does. Nobody is to find it among their chats. */
+async function beginChat({ agent, capabilities }: AgentConnection, cwd: string): Promise<void> {
+  const { sessionId } = await agent.request(methods.agent.session.new, { cwd, mcpServers: [] });
+  const { delete: canDelete } = (capabilities.sessionCapabilities ?? {}) as { delete?: object | null };
+  if (canDelete) await agent.request("session/delete", { sessionId }).catch(() => undefined);
+}
+
 /** What it says when it is to begin a chat and nobody is signed in. Undefined: it begins one. */
-async function refusal({ agent }: AgentConnection, cwd: string): Promise<string | undefined> {
+async function refusal(connection: AgentConnection, cwd: string): Promise<string | undefined> {
   try {
-    await agent.request(methods.agent.session.new, { cwd, mcpServers: [] });
+    await beginChat(connection, cwd);
     return undefined;
   } catch (error) {
     if (!(error instanceof RequestError)) return undefined;

@@ -589,7 +589,7 @@ export function serve(options: ServerOptions) {
         pages.hasWindow ||
         desktop.isControlled ||
         computer.using !== null ||
-        agents.isInstalling() ||
+        agents.isAtWork ||
         pages.isInstalling ||
         signInTabs.isGoing() ||
         sessions.isDueWithin(DUE_MS) ||
@@ -623,6 +623,8 @@ export function serve(options: ServerOptions) {
   const cancel = async (sessionId: string) => await sessions.withAgent(sessionId).cancel("stop");
 
   let listing: Promise<AgentInfo[]> | undefined;
+  /** One changed: who asks from now on is not to hear what was so before. */
+  const changesAgent = async <T>(doing: Promise<T>): Promise<T> => await doing.finally(() => (listing = undefined));
   const done = async (doing: Promise<void>) => {
     await doing;
     return null;
@@ -633,35 +635,40 @@ export function serve(options: ServerOptions) {
     "agent/list": async ({ quick }) => {
       if (quick) return await agents.list(true);
       // Whoever asks meanwhile gets the same answer.
-      listing ??= agents.list().finally(() => (listing = undefined));
-      return await listing;
+      if (listing) return await listing;
+      const now = agents.list().finally(() => {
+        if (listing === now) listing = undefined;
+      });
+      listing = now;
+      return await now;
     },
     "agent/store": () => agents.store(),
     "agent/size": ({ id }) => agents.size(id),
     "agent/install": async ({ id, inTerminal }) => {
       const line = agents.find(id)?.install;
       if (inTerminal && line !== undefined) return sessions.install(id, line);
-      await agents.install(id);
+      await changesAgent(agents.install(id));
       return null;
     },
     "agent/update": async ({ id }) => {
-      await sessions.update(id);
+      await changesAgent(sessions.update(id));
       return null;
     },
     "agent/add": async (params) => {
-      await agents.add(params);
+      await changesAgent(agents.add(params));
       return null;
     },
     "agent/remove": ({ id }) => {
       agents.remove(id);
+      listing = undefined;
       return null;
     },
     "agent/sign_ins": ({ id }) => agents.signIns(id),
-    "agent/sign_in": async ({ id, way, keys, goesOn }, socket) => {
+    "agent/sign_in": async ({ id, way, keys, attempt = "", goesOn }, socket) => {
       const isAway = socket.data.remote !== undefined;
       const onPage = (page: SignInPage) => send(socket, { event: "agent_sign_in", agent: id, ...page });
       if (goesOn) {
-        await agents.going.join(id, onPage);
+        await changesAgent(agents.going.join(id, attempt, onPage));
         return null;
       }
       const isAdded = agents.find(id)?.isAdded;
@@ -670,10 +677,10 @@ export function serve(options: ServerOptions) {
         return sessions.signInWithItself(id, isAway);
       }
       if (way === UNSEEN && !isAdded) {
-        await sessions.signInUnseen(id, isAway, onPage);
+        await changesAgent(sessions.signInUnseen(id, isAway, attempt, onPage));
         return null;
       }
-      const line = await agents.signIn(id, way, onPage, keys);
+      const line = await changesAgent(agents.signIn(id, way, onPage, keys, attempt));
       return line === null ? null : sessions.signIn(id, line);
     },
     "agent/sign_in_code": ({ id, code }) => {

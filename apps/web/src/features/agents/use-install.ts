@@ -18,7 +18,7 @@ export function useInstall(place: Place, { id, name }: { id: string; name: strin
   const linkTo = useSessionLink()
   const queries = useQueryClient()
   const mutationKey = ["agent-install", placeKey(place), id]
-  const { signIn } = useAgentSignIn(place)
+  const signIn = useAgentSignIn(place)
   const openTerminal = async () => {
     const terminal = await node.request("agent/install", { id, inTerminal: true })
     if (terminal) navigator.navigate(linkTo(terminal.id))

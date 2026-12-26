@@ -48,6 +48,8 @@ export const reasonIn = (printed: string): string =>
 
 /** While the person is at it, it is asked so often whether they are signed in. */
 const LOOK_MS = 2000;
+/** Once it has ended, its last words are here by then. */
+const SAID_MS = 1000;
 /** So long the program may take to end by itself once they are. */
 const ENDS_MS = 2000;
 
@@ -84,7 +86,7 @@ export async function signInItself(
     told = now;
   };
   // What it prints is the better one: the page may give a code there.
-  const catching = catchPages(env.PATH, (url) => pageIn(printed) ?? tell({ url }), !isAway);
+  const catching = catchPages(env, (url) => pageIn(printed) ?? tell({ url }), !isAway);
   const args = ((isAway && signInWith.away) || signInWith.here).split(" ");
   const child = Bun.spawn([path, ...args], {
     cwd: homedir(),
@@ -111,7 +113,12 @@ export async function signInItself(
   const stopped = () => end(new Error(`The sign-in to ${name} was stopped`));
   signal.addEventListener("abort", stopped, { signal: over.signal });
   const late = setTimeout(() => end(new Error(`The sign-in to ${name} took too long`)), SIGN_IN_MS);
-  const ended = Promise.all([listen(child.stdout), listen(child.stderr)]).then(() => codeOf(child));
+  // What it started may hold its output open for long.
+  const isOut = Promise.race([
+    Promise.all([listen(child.stdout), listen(child.stderr)]),
+    child.exited.then(() => Bun.sleep(SAID_MS)),
+  ]);
+  const ended = isOut.then(() => codeOf(child));
   const seen = async () => {
     while (!over.signal.aborted) {
       await Bun.sleep(lookMs);

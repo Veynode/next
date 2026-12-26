@@ -21,7 +21,7 @@ export function InstallBar({ sessionId, installs: { agent, name, runs }, ended }
   const { data, isFetching } = useQuery({ ...agentsQuery(place), enabled: isHere })
   const info = data?.find(({ id, installed }) => id === agent && installed)
   const wantsSignIn = info?.signsIn === true && info.signedIn === false
-  const { signIn, isPending: isOpening } = useAgentSignIn(place)
+  const signIn = useAgentSignIn(place)
   return (
     <Notice className="mx-3 my-2">
       <AgentIcon agent={agent} size={20} />
@@ -31,7 +31,7 @@ export function InstallBar({ sessionId, installs: { agent, name, runs }, ended }
       {isHere ? (
         <Button
           size="sm"
-          busy={isOpening || (info === undefined && isFetching)}
+          busy={info === undefined && isFetching}
           onClick={() => (wantsSignIn ? signIn(agent) : startWith(navigator, place, agent))}
         >
           {wantsSignIn ? "Sign in" : "Start a chat"}

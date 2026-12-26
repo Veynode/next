@@ -51,9 +51,11 @@ function fake(lines: string, then: string) {
     signInStatus: { args: ["auth", "status"], signedOut: /nobody/ },
   };
   const going = new GoingSignIns();
-  const begin = (how = "away") => {
+  const begin = (how = "away", attempt = "one") => {
     const { promise: page, resolve } = Promise.withResolvers<SignInPage>();
-    const over = going.run("fake", how, resolve, (told) => signInItself(program, true, { ...told, lookMs: 20 }));
+    const over = going.run("fake", how, attempt, resolve, (told) =>
+      signInItself(program, true, { ...told, lookMs: 20 }),
+    );
     // `rejects` would hold up the rest until it is over.
     return { page, over, why: over.catch((error: Error) => error.message) };
   };
@@ -101,6 +103,20 @@ test.skipIf(isWindows)(
   8000,
 );
 
+test.skipIf(isWindows)(
+  "it is over once the program has ended, though what it started holds its output open",
+  async () => {
+    const { home, begin, end } = fake(PAGE, "sleep 20 & exit 0");
+    try {
+      writeFileSync(join(home, "in"), "");
+      await begin().over;
+    } finally {
+      end();
+    }
+  },
+  8000,
+);
+
 test.skipIf(isWindows)("a page it opens but does not print is found too", async () => {
   const { begin, end } = fake("open https://example.com/quiet", "sleep 60");
   try {
@@ -124,13 +140,17 @@ test.skipIf(isWindows)(
       const joined = going.run(
         "fake",
         "away",
+        "after a reload",
         (one) => (again = one),
         () => Promise.reject(new Error("Another one")),
       );
       expect(again).toEqual({ url: "https://example.com/login" });
       writeFileSync(join(home, "in"), "");
       await Promise.all([over, joined]);
-      await going.join("fake", () => {});
+      await going.join("fake", "one", () => {});
+      await going.join("fake", "after a reload", () => {});
+      // That one says nothing about another, which maybe never came here.
+      expect(await going.join("fake", "later", () => {}).catch((error: Error) => error.message)).toContain("is over");
     } finally {
       end();
     }
@@ -145,7 +165,7 @@ test.skipIf(isWindows)(
     try {
       writeFileSync(join(home, "in"), "");
       expect(await begin().why).toBe("Refused");
-      expect(await going.join("fake", () => {}).catch((error: Error) => error.message)).toBe("Refused");
+      expect(await going.join("fake", "one", () => {}).catch((error: Error) => error.message)).toBe("Refused");
     } finally {
       end();
     }

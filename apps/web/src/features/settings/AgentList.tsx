@@ -64,13 +64,13 @@ function Agents({ place }: { place: Place }) {
 function AgentRow({ place, agent }: { place: Place; agent: AgentInfo }) {
   const { id, name, version, installed, installs, signedIn, signIn, signsIn, updates, tooOld, added } = agent
   const { install, isInstalling, canInstall } = useInstall(place, agent)
-  const own = useAgentSignIn(place)
+  const signInTo = useAgentSignIn(place)
   const { update, isUpdating } = useAgentUpdate(place, id)
   const mustUpdate = tooOld === true && updates === true
   const canSignIn = added !== undefined || signsIn === true
   // First the one, then the other.
   const toDo = mustUpdate || isUpdating ? "update" : canSignIn && signedIn === false ? "signIn" : undefined
-  const openSignIn = () => own.signIn(id)
+  const openSignIn = () => signInTo(id)
   return (
     <Row
       icon={<AgentIcon agent={id} size="row" />}
@@ -103,13 +103,7 @@ function AgentRow({ place, agent }: { place: Place; agent: AgentInfo }) {
         </Button>
       )}
       {toDo === "signIn" && (
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={own.isPending}
-          aria-label={`Sign in to ${name}`}
-          onClick={openSignIn}
-        >
+        <Button size="sm" variant="outline" aria-label={`Sign in to ${name}`} onClick={openSignIn}>
           Sign in
         </Button>
       )}
