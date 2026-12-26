@@ -131,13 +131,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           runs="repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=1"
-          until its=$(gh api "$runs" --jq '.workflow_runs[0] | "\(.status // "none") \(.id // "")"') && [[ $its == none* || $its == completed* ]]; do
+          until run=$(gh api "$runs" --jq '.workflow_runs[0].id // "none"'); do sleep 5; done
+          if [ "$run" = none ]; then echo "It was not pushed to main"; exit 0; fi
+          # A Mac that works is waited for, but not one that is still to come.
+          until said=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" \
+            --jq '.jobs[] | select(.name == "check" or .name == "mac") | "\(.name)=\(.conclusion // .status)"') &&
+            grep -q ^check= <<< "$said" && ! grep -qE '^check=(queued|waiting|pending)|=in_progress' <<< "$said"; do
             sleep 5
           done
-          echo "$its"
-          if [ "${its%% *}" = none ]; then exit 0; fi
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/${its#* }/jobs" \
-            --jq '.jobs[] | select(.name == "check" or .name == "mac") | "\(.name)=\(.conclusion)"' | tee -a "$GITHUB_OUTPUT"
+          echo "$said" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.push.outputs.check != 'success'
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0

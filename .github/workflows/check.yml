@@ -24,10 +24,10 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run check
 
-  # The tests alone: all else is the same on a Mac. A release counts on it, by its name. The variable MACS names whose Mac
-  # it is, as in release.yml, but not for what others propose.
+  # The tests alone: all else is the same on a Mac. A release counts on it, by its name. This Mac is GitHub's, which costs
+  # nothing but often has to be waited for: the few minutes that others give away are for releases.
   mac:
-    runs-on: ${{ github.event_name == 'push' && fromJSON(vars.MACS || '{}')[github.run_attempt] || 'macos-15' }}
+    runs-on: macos-15
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
