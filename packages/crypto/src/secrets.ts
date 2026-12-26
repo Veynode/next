@@ -56,17 +56,33 @@ export const createWrapKey = (): Promise<CryptoKey> =>
 
 export const PASSWORD_LENGTH = { least: 12, most: 128 };
 
+const lengthOf = (password: string) => [...password.normalize("NFKC")].length;
+const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+const hasEmail = (password: string, email: string) => {
+  const [name = ""] = email.trim().split("@");
+  return name.length >= 4 && plain(password).includes(plain(name));
+};
+const hasOurName = (password: string) => plain(password).includes("veynode");
+
+/** What `passwordProblem` asks for, each by itself, for who is still writing one. A short one is always easy to guess. */
+export async function passwordChecks(password: string, email: string) {
+  const isLong = lengthOf(password) >= PASSWORD_LENGTH.least;
+  return {
+    isLong,
+    isWithoutEmail: password !== "" && !hasEmail(password, email),
+    isHardToGuess: isLong && !hasOurName(password) && !(await isCommon(password)),
+  };
+}
+
 /** The gateway never sees the password, so this is the only place that looks at it. */
 export async function passwordProblem(password: string, email: string): Promise<string | undefined> {
   const { least, most } = PASSWORD_LENGTH;
-  const { length } = [...password.normalize("NFKC")];
+  const length = lengthOf(password);
   if (length < least) return `The password needs at least ${least} characters`;
   if (length > most) return `The password can have ${most} characters at most`;
-  const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const [name = ""] = email.trim().split("@");
-  if (name.length >= 4 && plain(password).includes(plain(name))) return "The password should not have your email in it";
-  if (plain(password).includes("veynode")) return "The password should not have the name Veynode in it";
-  return (await isCommon(password)) ? "Too many people use this password. Choose another one" : undefined;
+  if (hasEmail(password, email)) return "The password should not have your email in it";
+  if (hasOurName(password)) return "The password should not have the name Veynode in it";
+  return (await isCommon(password)) ? "This password is too easy to guess. Choose another one" : undefined;
 }
 
 async function isCommon(password: string): Promise<boolean> {

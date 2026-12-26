@@ -12,6 +12,7 @@ import {
   openForLogin,
   openName,
   openSignIn,
+  passwordChecks,
   passwordProblem,
   sealSignIn,
   unwrapRoot,
@@ -72,5 +73,12 @@ test("a password is long, not the email, and not one that many use", async () =>
   expect(await passwordProblem("Vey-Node for all 9", "ada@example.com")).toContain("Veynode");
   expect(await passwordProblem("ada ada ada ada", "ada@example.com")).toBeUndefined();
   for (const common of ["1qaz2wsx3edc", "QwertyQwerty"])
-    expect(await passwordProblem(common, "ada@example.com")).toContain("Too many people");
+    expect(await passwordProblem(common, "ada@example.com")).toContain("too easy to guess");
+
+  const met = async (password: string) => Object.values(await passwordChecks(password, "ada.lovelace@example.com"));
+  expect(await met("")).toEqual([false, false, false]);
+  expect(await met("short")).toEqual([false, true, false]);
+  expect(await met("Ada-Lovelace-1815")).toEqual([true, false, true]);
+  expect(await met("QwertyQwerty")).toEqual([true, true, false]);
+  expect(await met("ada ada ada ada")).toEqual([true, true, true]);
 });

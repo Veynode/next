@@ -71,7 +71,10 @@ export function Gate() {
                 ) : (
                   <div className="flex flex-col items-center gap-6 py-4">
                     {link.is === "verified" ? (
-                      <Heading title="Your email is verified">Go on where you signed up.</Heading>
+                      <Heading title="Your email is verified">
+                        Go back to where you signed up. If that page is closed, go on here. You get your recovery code
+                        where you go on.
+                      </Heading>
                     ) : (
                       <Heading title="This link is not good any more">Sign in, or ask for a new one there.</Heading>
                     )}

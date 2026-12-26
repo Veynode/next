@@ -11,6 +11,7 @@ import { accountQuery, newRecoveryCode, unsavedCode } from "./account"
 import { Heading } from "./Heading"
 import { Labeled, PasswordField } from "./Labeled"
 import { later } from "./later"
+import { NewPassword } from "./NewPassword"
 import { RecoveryCode } from "./RecoveryCode"
 import { useShake } from "./use-shake"
 
@@ -108,14 +109,6 @@ export function SignIn({ onDone, token }: SignInProps) {
       )}
     </Labeled>
   )
-  const newPassword = (label: string) => (
-    <div className="flex flex-col gap-1.5">
-      <PasswordField ref={field} label={label} autoComplete="new-password" required minLength={12} />
-      <p className="text-sm text-muted-foreground">
-        At least 12 characters, and not your email. It also encrypts your data, so nobody can look it up for you.
-      </p>
-    </div>
-  )
   const gateway = hasGateway && (
     <Labeled label="Gateway">
       {(id) => (
@@ -188,7 +181,7 @@ export function SignIn({ onDone, token }: SignInProps) {
             )}
           >
             {email()}
-            {newPassword("Password")}
+            <NewPassword ref={field} label="Password" email={written.email} />
             {gateway}
           </Form>
           <Other ask="Have an account?" onClick={() => setStep("in")}>
@@ -245,7 +238,7 @@ export function SignIn({ onDone, token }: SignInProps) {
             )}
           >
             {email()}
-            {newPassword("New password")}
+            <NewPassword ref={field} label="New password" email={written.email} />
           </Form>
           <Others>
             <Quiet onClick={() => setStep("forgot")}>Send me a new link</Quiet>
@@ -300,12 +293,22 @@ export function SignIn({ onDone, token }: SignInProps) {
 
 type VerifyProps = { written: Written; onSignedIn: (said: SignedInAs) => void; back: ReactNode }
 
-/** Waits for the person to open the link that was mailed. Signing in mails another one, as long as nobody did. */
+/** A phone shows one page at a time. On a computer the window may be there to be seen while the person is in another. */
+const isPersonHere = () =>
+  document.visibilityState === "visible" && (document.hasFocus() || matchMedia("(pointer: coarse)").matches)
+
+/**
+ * Waits for the person to open the link that was mailed. Signing in mails another one, as long as nobody did. It goes on
+ * only where they are: who signs in first gets the recovery code, and the link may have led them to another page.
+ */
 function Verify({ written, onSignedIn, back }: VerifyProps) {
   useQuery({
     queryKey: ["account-verified"],
     queryFn: async () => {
-      const said = await node.request("account/verified", {})
+      if (!isPersonHere()) return false
+      // They went on in another tab, which has the recovery code.
+      const isIn = (await node.request("account/read", {})) !== null
+      const said = isIn ? { state: "in" as const } : await node.request("account/verified", {})
       if (said) onSignedIn(said)
       return said !== null
     },
@@ -316,7 +319,8 @@ function Verify({ written, onSignedIn, back }: VerifyProps) {
   return (
     <Column>
       <Heading title="Check your email">
-        Open the link that was sent to {written.email}. This page then goes on by itself.
+        We sent a link to {written.email}. Open it on any device, then come back here. No mail after a minute? Look in
+        your spam folder.
       </Heading>
       <Spinner className="mx-auto" />
       <Others>
