@@ -109,6 +109,19 @@ export function useServerSignIn(place: Place | undefined, options?: { onSuccess?
   }
 }
 
+/** Signs in to a server of the chat's computer, by its name: the agent asked for that. */
+export function useSignInFromChat(sessionId: string) {
+  const { signIn } = useSigningIn()
+  return (name: string) => {
+    const place = nodes.of(sessionId)
+    const server = place.view.servers.find((one) => one.name === name)
+    if (!server) return toast.error(`${name} is not there any more`, { sticker: "cloud" })
+    const whyNot = whyNoSignIn(place)
+    if (whyNot !== undefined) return toast.error("You cannot sign in from here", { sticker: "cloud", detail: whyNot })
+    signIn(place, server)
+  }
+}
+
 /** Opens a tab. Where that is an App whose server wants the person to sign in first, it offers them that. */
 export function useOpenTabThere() {
   const { signIn } = useSigningIn()

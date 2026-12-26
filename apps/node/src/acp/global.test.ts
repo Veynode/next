@@ -58,6 +58,7 @@ function start(): void {
       web: {} as WebPages,
       isVeynode: () => false,
       isTaken: () => false,
+      storeApps: () => Promise.resolve([]),
       appear: () => 0,
       entry: new McpEntry(),
       awake: new Awake(

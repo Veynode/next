@@ -1,5 +1,5 @@
 import { useMode, usePage } from "@veynode/navigation/react"
-import { type Session, tabOfTakeover } from "@veynode/protocol"
+import { isOnScreen, type Session, tabOfTakeover } from "@veynode/protocol"
 import { Button, Notice, Spinner } from "@veynode/ui"
 import { type ComponentProps, useEffect, useRef } from "react"
 
@@ -128,7 +128,7 @@ export function BenchPage(fromAbove: FromAbove) {
     frontAsks ||
     (takeover !== undefined &&
       takeover.requestId === session?.asking?.requestId &&
-      (tabOfTakeover(takeover) ?? "desktop") === (front?.kind === "desktop" ? "desktop" : front?.id))
+      (front?.kind === "desktop" ? isOnScreen(takeover) : front !== undefined && tabOfTakeover(takeover) === front.id))
 
   return (
     <section

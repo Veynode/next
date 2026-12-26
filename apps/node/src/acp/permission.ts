@@ -2,7 +2,9 @@ import type { RequestPermissionRequest, RequestPermissionResponse } from "@agent
 import { ALWAYS_FOR_TASK, type Allowance } from "@veynode/protocol";
 import type { PermissionOption, ScheduledTask, SessionEvent } from "@veynode/protocol";
 
+import { REMOVE_SERVER } from "../mcp/marketplace-tools";
 import { DELETE_CHATS } from "../mcp/person-tools";
+import { STOP_RUNNING } from "../mcp/running-tools";
 import { ASKING_TOOLS } from "../mcp/veynode";
 import { allowanceOf, isAllowedBy, isOwnTool, kindOf } from "./asking";
 
@@ -35,7 +37,7 @@ export function decide(
   const [once, another] = options.filter(({ kind }) => kind === "allow_once");
   const isOwn = (name: string) => isOwnTool(name, toolCall, before);
   // A run that may only read deletes nothing, so it does not wait for an answer to that either.
-  const isNever = task?.changes === "never" && isOwn(DELETE_CHATS);
+  const isNever = task?.changes === "never" && [DELETE_CHATS, REMOVE_SERVER, STOP_RUNNING].some(isOwn);
   const asksItself = () => ASKING_TOOLS.some(isOwn) && !isNever;
   // Which of two ways of it is the person's to say. A task that they let only read, also since the run began, stays so.
   const isAllowed = isBypassed && !another && task?.changes !== "never";

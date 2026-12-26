@@ -20,6 +20,7 @@ import {
   sandboxResponse,
   sandboxUrl,
   tabOf,
+  isOnScreen,
   tabOfTakeover,
   type ToldIcons,
   serverKey,
@@ -236,7 +237,7 @@ export function serve(options: ServerOptions) {
 
   /** Why agents have to leave the screens alone now. `acts`: one that wants to do more than look. */
   const held = (acts: boolean) => {
-    if (desktop.isControlled || sessions.list().some(({ takeover }) => takeover && !tabOfTakeover(takeover)))
+    if (desktop.isControlled || sessions.list().some(({ takeover }) => takeover && isOnScreen(takeover)))
       return "The person has taken over the screen";
     // Else an agent could press the answer itself.
     if (acts && sessions.isAsking((id) => [...sockets].some(isOpen(id))))
@@ -476,6 +477,7 @@ export function serve(options: ServerOptions) {
         ...{ idle: new IdleAgents(), scheduled },
       },
       ...{ web: options.web, isVeynode },
+      storeApps: async () => (await marketplace.apps()).filter(({ systems }) => !systems || systems.includes(SYSTEM)),
       appear: (sessionId, appearance) => {
         toOpen(sessionId, { event: "appearance", appearance });
         return [...sockets].filter(isOpen(sessionId)).length;

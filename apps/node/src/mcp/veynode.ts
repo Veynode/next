@@ -5,6 +5,7 @@ import {
   type McpServerConfig,
   serverName,
   serverOfKey,
+  type StoreApp,
   type Takeover,
   withoutSecrets,
 } from "@veynode/protocol";
@@ -33,6 +34,8 @@ import {
   SCHEDULE,
   SEND_LATER,
 } from "./person-tools";
+import { INSTALL_APP, type Market, marketplaceTools, REMOVE_SERVER } from "./marketplace-tools";
+import { type AllRunning, MOVE_TAB, runningTools, STOP_RUNNING } from "./running-tools";
 import { FILM_INSTRUCTIONS } from "./film-tool";
 import { SHOW_INSTRUCTIONS, showTool } from "./show-tool";
 import { ASK_SECRET, askSecretTool, type SecretPlaces } from "./secret";
@@ -65,15 +68,15 @@ type Beside = {
   handOver?: (takeover: Takeover) => void;
   /** Asks the person for a secret the agent does not get to see. Their next prompt says whether it is in its place. */
   askSecret?: Pick<SecretPlaces, "folder" | "field"> & { show: Parameters<typeof askSecretTool>[1] };
-  /** Asks the person whether this server is to be added. Their next prompt says how it went. */
-  offerServer?: (name: string, config: McpServerConfig) => void;
+  /** Asks the person whether this server is to be added. `app`: it is that one of the Marketplace. Their next prompt says how it went. */
+  offerServer?: (name: string, config: McpServerConfig, app?: StoreApp) => void;
   /**
    * Asks the person whether an agent is to be added, by its name and what starts it. One that is there with the same
    * command is only started once more. What to tell the agent that asks.
    */
   offerAgent?: (name: string, command: string) => Promise<string>;
   /** Veynode itself, for the agent to look after. `own`: the chat it is in. */
-  house?: { all: House; own: string };
+  house?: { all: House; own: string; running: AllRunning; market: Market };
   /** The other chats, for it to give work to. */
   office?: Office;
   /** Those for the apps of this computer, when the agent may have them. */
@@ -85,6 +88,7 @@ type Beside = {
 const HAND_OVER = "hand_over";
 const OFFER_COMMAND = "offer_command";
 const ADD_SERVER = "add_server";
+const SIGN_IN_SERVER = "sign_in_server";
 const ADD_AGENT = "add_agent";
 /** Each asks the person itself for what needs their word and does nothing before, or only names their computers. */
 export const ASKING_TOOLS = [
@@ -92,9 +96,14 @@ export const ASKING_TOOLS = [
   OFFER_COMMAND,
   ASK_SECRET,
   ADD_SERVER,
+  SIGN_IN_SERVER,
   ADD_AGENT,
   DELETE_CHATS,
   INSTALL_AGENT,
+  INSTALL_APP,
+  REMOVE_SERVER,
+  STOP_RUNNING,
+  MOVE_TAB,
   START_CHAT,
   SEND_TO_CHAT,
   SEND_LATER,
@@ -131,7 +140,7 @@ const OPENING = "Open or close a tab only when the person asks for it or it clea
 
 const HANDING_OVER = `What only the person can do, such as a sign-in on a page, a passkey or a captcha, is for \
 hand_over. A command that they want to run themselves, or that goes on in a terminal of theirs, such as their dev \
-server, is for offer_command. Run all others yourself.`;
+server, is for offer_command. Run all others yourself. For one to an MCP server call sign_in_server.`;
 
 const ADDING = `When the person wants an App or a tool of their own in Veynode, write an MCP server, try it, and call \
 add_server. For a coding agent that Settings, Agents does not offer, write a bridge that speaks ACP (Agent Client \
@@ -268,13 +277,28 @@ export function veynodeServer(beside: Beside): OwnServer {
 
   const tools = [
     ...own,
-    ...(handOver ? [handOverTool(beside, handOver), offerCommandTool(beside, handOver)] : []),
+    ...(handOver
+      ? [handOverTool(beside, handOver), offerCommandTool(beside, handOver), signInServerTool(servers, handOver)]
+      : []),
     ...(askSecret
       ? [askSecretTool({ ...askSecret, terminals, titleOf: (id) => titleOf(tabOf(bench, id)) }, askSecret.show)]
       : []),
     ...(offerServer ? [addServerTool(servers, offerServer)] : []),
     ...(offerAgent ? [addAgentTool(offerAgent)] : []),
-    ...(house ? houseTools(house.all, house.own) : []),
+    ...(house
+      ? [
+          ...houseTools(house.all, house.own),
+          ...runningTools({ running: house.running, told, own: house.own, ...asking(house.all) }),
+        ]
+      : []),
+    ...(house && offerServer
+      ? marketplaceTools({
+          market: house.market,
+          mustBeFree: (name) => servers.mustBeFree(name),
+          offer: offerServer,
+          ...asking(house.all),
+        })
+      : []),
     ...(office ? officeTools(office) : []),
     ...computer,
     ...remote,
@@ -305,6 +329,8 @@ export function veynodeServer(beside: Beside): OwnServer {
     call: async (name, args, calling) => hidden.clean(await runTool(tools, name, args, calling)),
   };
 }
+
+const asking = ({ consent, ask }: House): Pick<House, "consent" | "ask"> => ({ consent, ask });
 
 type HandOver = NonNullable<Beside["handOver"]>;
 
@@ -360,6 +386,43 @@ function offerCommandTool({ bench, terminals }: Beside, handOver: HandOver): Own
       const terminal = { tabId: tab.id, title: titleOf(tab), command };
       handOver({ task, reason, until: "The command has ended", terminal });
       return `The person sees it now, with the terminal ${tab.id}. End your turn. Once they are done, read_terminal has what it printed`;
+    },
+  });
+}
+
+/** What the person is asked when a server wants them to sign in. */
+export const signInTo = (server: string, reason: string): Takeover => ({
+  task: `Sign in to ${server}`,
+  reason,
+  until: `${server} is connected`,
+  server,
+});
+
+function signInServerTool(servers: Beside["servers"], handOver: HandOver): OwnTool {
+  return define({
+    name: SIGN_IN_SERVER,
+    title: "Ask to sign in to an MCP server",
+    description:
+      "Shows the person a card in the conversation with a button that signs them in to an MCP server of Veynode on this " +
+      "computer, one whose status in read_settings is sign_in. Do not send them to Settings for that. It does not wait " +
+      "for them. End your turn after it: once they are signed in you get a message by itself, and have its tools.",
+    reads: false,
+    input: z.strictObject({
+      name: words(100).describe("The name of the server, as read_settings has it"),
+      reason: words(500).describe("What you need it for, short"),
+    }),
+    run: async ({ name, reason }) => {
+      const server = servers.all().find((one) => one.name === name);
+      if (!server) throw new Error(`There is no MCP server called ${name}. read_settings has their names`);
+      try {
+        await server.tools();
+      } catch (error) {
+        const { status, target } = server.info;
+        if (status !== "sign_in") throw new Error(plainError((error as Error).message, target), { cause: error });
+        handOver(signInTo(name, reason));
+        return "The person sees it now. End your turn: you go on by yourself when they are signed in";
+      }
+      return `${name} needs no sign-in now: it is connected. What you do not have of its tools yet is there after this turn`;
     },
   });
 }

@@ -30,6 +30,11 @@ test("a question is in the place of the call that asks it", () => {
   expect(rows.map(({ id }) => id)).toEqual(["q"])
 })
 
+test("a card about Veynode itself stays by itself between the steps, also once it is answered", () => {
+  const card = tool("c", { card: { about: "task", line: "" }, ask: { requestId: "r", options: [], answer: "allowed" } })
+  expect(read([tool("a"), tool("b"), card, tool("d"), tool("e")]).map(({ id }) => id)).toEqual(["a", "c", "d"])
+})
+
 test("an answer is waited for until something came of the prompt, and not of one that was read on the way", () => {
   const waits = (...items: TimelineItem[]) => isUnanswered({ seq: 1, running: true, items } as Timeline)
   const waited = prompt("2", 0, { waited: true })

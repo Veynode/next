@@ -5,6 +5,7 @@ import { memo, type ReactNode, use, useCallback } from "react"
 
 import { ThinkingLine } from "../parts/ThinkingLine"
 import { TimeMark } from "../parts/TimeMark"
+import { AskedCard } from "./AskedCard"
 import { AttachedFile } from "./AttachedFile"
 import { SaidText } from "./mentions"
 import { FailureCard, NoticeLine } from "./NoticeLine"
@@ -115,6 +116,7 @@ export const AgentRow = memo((props: AgentRowProps) => {
     case "notice":
       return fails ? <FailureCard item={item} /> : <NoticeLine item={item} />
     case "tool":
+      if (item.card) return <AskedCard item={{ ...item, card: item.card }} onAnswer={onAnswer} />
       if (isWorkflow(item)) return <WorkflowCard item={item} onSteps={onSteps} />
       return (
         <ToolStep

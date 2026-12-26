@@ -25,6 +25,7 @@ import type {
   Goal,
   LaterPrompt,
   McpServerConfig,
+  McpServerInfo,
   Params,
   PromptContent,
   PermissionOption,
@@ -37,12 +38,14 @@ import type {
   SessionEvent,
   SessionState,
   SessionStatus,
+  StoreApp,
   Takeover,
   Wake,
 } from "@veynode/protocol";
 import {
   ALWAYS_FOR_TASK,
   type Letter,
+  withAskCard,
   nameOfSelection,
   readLetter,
   readSelection,
@@ -66,7 +69,7 @@ import type { OtherComputer } from "../mcp/other-computer";
 import { RemoteTools } from "../mcp/remote-tools";
 import type { Screens } from "../mcp/screens";
 import type { SecretTarget } from "../mcp/secret";
-import { veynodeServer } from "../mcp/veynode";
+import { signInTo, veynodeServer } from "../mcp/veynode";
 import { type BackTo, linkTo, type SessionRecord } from "../store/session-store";
 import { type AgentProgram, signInLineOf } from "./agents";
 import { kindOf } from "./asking";
@@ -227,6 +230,8 @@ export class AgentSession extends BaseSession implements Correspondent {
   readonly #screens: Screens;
   readonly #remote: RemoteTools;
   readonly #house: Pick<House, "config" | "web"> & Pick<Around, "chats">;
+  readonly #running: Around["running"];
+  readonly #storeApps: Around["storeApps"];
   readonly #letters: Around["letters"];
   readonly #scheduled: Around["scheduled"];
   /** Tells those who asked it for something that it waits for the person. Once for each time it is asked. */
@@ -363,6 +368,8 @@ export class AgentSession extends BaseSession implements Correspondent {
       onAllowed: () => this.tellAllowed(),
     });
     this.#house = { chats: around.chats, config: around.config, web: around.web };
+    this.#running = around.running;
+    this.#storeApps = around.storeApps;
     this.#logOf = around.logOf;
     this.#originMoved = around.originMoved;
     this.#letters = around.letters;
@@ -372,7 +379,8 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#pages = {
       ...{ web: around.web, isVeynode: around.isVeynode, isTaken: around.isTaken },
       ...{ consent, pointer: program, cwd: record.session.cwd },
-      ask: (title, text, options) => this.#questions.askInStep({ title }, text, options),
+      ask: (title, text, options, _signal, _does, card) =>
+        this.#questions.askInStep({ title, ...(card && withAskCard(card)) }, text, options),
       onOpen: (tabId) => {
         const tab = this.bench.state.tabs.find(({ id }) => id === tabId);
         if (tab?.kind === "web") this.atWork.opens(tab);
@@ -751,6 +759,21 @@ export class AgentSession extends BaseSession implements Correspondent {
     this.#outdated = true;
     if (!this.#isBusy) this.#restWhenIdle();
     if (this.#draft) this.prepare();
+  }
+
+  /** The person may be signed in to the server its agent asked them for, wherever they did that. */
+  lookAtSignIn(): void {
+    const server = this.#questions.takeover?.server;
+    if (server === undefined) return;
+    const status = this.#statusOf(server);
+    if (status === "ready") this.#questions.serverWent(server, true);
+    else if (status === undefined || status === "failed") this.#questions.serverWent(server, false);
+  }
+
+  /** Undefined for a server that is gone or switched off. */
+  #statusOf(name: string): McpServerInfo["status"] | undefined {
+    const server = this.servers.all().find((one) => one.name === name);
+    return server?.isOn ? server.info.status : undefined;
   }
 
   /** Its agent was removed, or its code was changed: then it starts anew once it rests. */
@@ -1806,10 +1829,20 @@ export class AgentSession extends BaseSession implements Correspondent {
             field: this.#screens.fieldFor(this.#computerUser()),
             show: (secret: Omit<SecretAsk, "place">, target: SecretTarget) => this.#askSecret(secret, target),
           },
-          offerServer: (name: string, config: McpServerConfig) => void this.#offerServer(name, config),
+          offerServer: (name: string, config: McpServerConfig, app?: StoreApp) =>
+            void this.#offerServer(name, config, app),
           offerAgent: (name: string, command: string) => this.#offerAgent(name, command),
           house: {
             own: this.session.id,
+            running: this.#running,
+            market: {
+              apps: this.#storeApps,
+              servers: () => this.servers.list(),
+              version: (name: string) => this.servers.get(name).version(),
+              update: (name: string) => this.servers.restart(name),
+              remove: (name: string) => this.servers.remove(name),
+              logo: (name: string) => this.servers.logo(name),
+            },
             all: {
               ...this.#house,
               later: {
@@ -2223,8 +2256,26 @@ export class AgentSession extends BaseSession implements Correspondent {
       .then((answer) => {
         const isDone = answer.kind === "handed_back" && answer.done;
         if (takeover.terminal && !isDone) this.terminals.takeBack(takeover.terminal.tabId);
-        if (answer.kind !== "cancelled") this.prompt(handedBack(takeover, answer));
+        if (answer.kind === "cancelled") return;
+        if (takeover.server !== undefined && answer.kind === "handed_back")
+          return this.#signedIn(takeover.server, answer.note);
+        this.prompt(handedBack(takeover, answer));
       });
+  }
+
+  /** The agent goes on in a session it opened again, as only then it has the tools. */
+  async #signedIn(name: string, note?: string): Promise<void> {
+    await this.#work;
+    if (this.over) return;
+    const status = this.#statusOf(name);
+    const went =
+      status === "ready"
+        ? `I signed in to ${name}. ${this.#toolsNow()}`
+        : status === "sign_in"
+          ? `${name} still wants a sign-in: mine did not go through`
+          : `${name} does not work. Find out why, please`;
+    if (!this.#isBusy) this.#restWhenIdle();
+    this.prompt([withAgentsWords(went), ...(note?.trim() ? [{ type: "text" as const, text: note }] : [])]);
   }
 
   /** Asks the person for a secret. The agent only hears whether it is in its place, in a prompt here too. */
@@ -2265,7 +2316,7 @@ export class AgentSession extends BaseSession implements Correspondent {
    * Asks the person for a server the agent wants to have. How it went is a prompt here too: they may be away while the
    * agent writes one, and it gets the tools only when it opens its session again.
    */
-  async #offerServer(name: string, config: McpServerConfig): Promise<void> {
+  async #offerServer(name: string, config: McpServerConfig, app?: StoreApp): Promise<void> {
     // It asks for the same again, or for another one by that name.
     this.#offered.get(name)?.abort();
     const replaced = new AbortController();
@@ -2276,17 +2327,30 @@ export class AgentSession extends BaseSession implements Correspondent {
         : ["It is a program that runs as you", config.command];
     const text = `All agents on this computer get its tools, until you remove it in Settings. ${what}:\n\n${asCode(target)}`;
     const options: PermissionOption[] = [
-      { optionId: "add", name: "Add", kind: "allow_once" },
+      { optionId: "add", name: app ? "Install" : "Add", kind: "allow_once" },
       { optionId: "no", name: "Decline", kind: "reject_once" },
     ];
-    const step = { title: `Add the MCP server ${name}`, _meta: { veynode: { server: name } } };
+    const step = {
+      title: `${app ? "Install" : "Add the MCP server"} ${name}`,
+      ...withAskCard(
+        {
+          about: { app: name, logo: app?.icon },
+          line: app?.what ?? what,
+          // One of the Marketplace has been looked at by somebody.
+          command: app ? undefined : target,
+        },
+        name,
+      ),
+    };
     const chosen = await this.#questions.askInStep(step, text, options, "server", replaced.signal);
     if (!chosen) return;
     const went = chosen === "add" ? await this.#addServer(name, config) : `I do not want the MCP server ${name}`;
     await this.#work;
     if (this.#cancelled || this.over) return;
-    const tools = this.#outdated ? "You get its tools once nothing of yours runs in the background" : HAS_TOOLS;
-    this.prompt([withAgentsWords(went.replace(HAS_TOOLS, tools))]);
+    // The next thing is theirs too, and the agent goes on after it.
+    if (chosen === "add" && this.#statusOf(name) === "sign_in")
+      return this.#handOver(signInTo(name, "It is added. Its tools need your account"));
+    this.prompt([withAgentsWords(went.replace(HAS_TOOLS, this.#toolsNow()))]);
   }
 
   async #offerAgent(name: string, command: string): Promise<string> {
@@ -2309,7 +2373,10 @@ export class AgentSession extends BaseSession implements Correspondent {
       { optionId: "no", name: "Decline", kind: "reject_once" },
     ];
     const chosen = await this.#questions.askInStep(
-      { title: `Add the agent ${name}` },
+      {
+        title: `Add the agent ${name}`,
+        ...withAskCard({ about: "agent", line: "It is a program that runs as you", command }),
+      },
       text,
       options,
       "server",
@@ -2329,6 +2396,10 @@ export class AgentSession extends BaseSession implements Correspondent {
     );
   }
 
+  #toolsNow(): string {
+    return this.#outdated ? "You get its tools once nothing of yours runs in the background" : HAS_TOOLS;
+  }
+
   async #addServer(name: string, config: McpServerConfig): Promise<string> {
     try {
       this.servers.add(name, config);
@@ -2339,10 +2410,7 @@ export class AgentSession extends BaseSession implements Correspondent {
     const server = this.servers.get(name);
     return server.tools().then(
       () => `${added}. ${HAS_TOOLS}`,
-      () =>
-        server.info.status === "sign_in"
-          ? `${added}. It wants me to sign in first, in Settings`
-          : `${added}, but it does not start. Find out why, please`,
+      () => `${added}, but it does not start. Find out why, please`,
     );
   }
 

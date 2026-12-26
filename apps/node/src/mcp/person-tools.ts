@@ -1,6 +1,7 @@
 import {
   ACCENTS,
   type Appearance,
+  type AskCard,
   type LaterPrompt,
   repeatText,
   type ScheduledConfig,
@@ -44,6 +45,7 @@ export type House = {
     archive(id: string, archived: boolean): void;
     rename(id: string, title: string): void;
     remove(id: string): void;
+    pin(id: string, pinned: boolean): void;
   };
   /** What waits for its time in the chat the agent is in. */
   later: { all(): LaterPrompt[]; add(text: string, at: number): void; take(id: string): boolean };
@@ -64,6 +66,10 @@ export type House = {
     all(): ScheduledTask[];
     set(config: ScheduledConfig, id?: string): string;
     remove(id: string): void;
+    pause(id: string, paused: boolean): void;
+    run(id: string): void;
+    /** All that was said last in a run. */
+    resultOf(id: string, run: string): string | null;
   };
   /** The agent that asks, and the folder it works in, if somebody chose one. */
   here: { agent: string; folder: string | undefined };
@@ -87,13 +93,13 @@ const MOST_MINUTES = 366 * 24 * 60;
 const INSTALL_MS = 50_000;
 
 export const HOUSE_INSTRUCTIONS = `You can look after Veynode itself when the person asks for it, instead of saying \
-where to click: their chats (list_chats, read_chat, rename_chat, archive_chats, delete_chats), its settings \
-(read_settings, change_settings), more coding agents (install_agent), what is to be done later in this chat \
+where to click: their chats (list_chats and others), its settings (change_settings), its Marketplace \
+(install_app, install_agent), what runs and the page Tabs (list_running, move_tab), what comes later in this chat \
 (send_later), and what again and again (schedule_task).`;
 
 const ONLY_THEIRS =
   "Only the person: the account, its devices and " +
-  "passkeys (Settings, Account); signing in to an agent (Settings, Agents) or an MCP server, the keys of one, and " +
+  "passkeys (Settings, Account); signing in to an agent (Settings, Agents) or an MCP server (sign_in_server asks them), the keys of one, and " +
   "whether agents on their other computers may use it (Settings, MCP servers)";
 
 /** `own`: the chat the agent is in. */
@@ -101,6 +107,7 @@ export function houseTools(house: House, own: string): OwnTool[] {
   return [
     listChats(house, own),
     renameChat(house),
+    pinChats(house),
     archiveChats(house),
     deleteChats(house, own),
     sendLater(house),
@@ -193,6 +200,17 @@ function renameChat(house: House): OwnTool {
   });
 }
 
+function pinChats(house: House): OwnTool {
+  return define({
+    name: "pin_chats",
+    title: "Pin chats",
+    description: "Keeps chats at the top of the person's list, or no longer.",
+    reads: false,
+    input: z.object({ chats: ids.max(MOST_CHATS), pinned: z.boolean().default(true) }),
+    run: ({ chats, pinned }) => forEach(chatsOf(house, chats), ({ id }) => house.chats.pin(id, pinned)),
+  });
+}
+
 function archiveChats(house: House): OwnTool {
   return define({
     name: "archive_chats",
@@ -235,9 +253,16 @@ function deleteChats(house: House, own: string): OwnTool {
           .map(({ id }) => id)
           .toSorted()
           .join(" ")}`,
-        title: asked.length === 1 ? "Delete a chat" : `Delete ${asked.length} chats`,
-        text: `${asked.map((chat) => `“${chat.title || "Untitled"}”`).join(", ")}. Veynode forgets them, and anything running in them stops. Their agents may keep their own copies.`,
+        title: asked.length === 1 ? `Delete ${titleOf(asked[0]!)}` : `Delete ${asked.length} chats`,
+        text: `${asked.length === 1 ? "" : `${asked.map(titleOf).join(", ")}. `}Veynode forgets them, and anything running in them stops. Their agents may keep their own copies.`,
         once: "always",
+        yes: "Delete",
+        card: {
+          about: "chat",
+          line: "Gone for good",
+          ends: true,
+          ...(asked.length > 1 && { open: true as const }),
+        },
       });
       return forEach(asked, (chat) => {
         // The person may have gone on in it before they answered.
@@ -247,6 +272,8 @@ function deleteChats(house: House, own: string): OwnTool {
     },
   });
 }
+
+const titleOf = ({ title }: Session): string => `“${title || "Untitled"}”`;
 
 function mustBeIdle({ id, title, status, takeover }: Session, own: string): void {
   if (id === own) throw new Error("This is the chat you are in: only the person can delete it");
@@ -278,6 +305,8 @@ function sendLater({ later, consent, ask }: House): OwnTool {
           text: textOf(one),
           once: "always",
           bypassed: true,
+          yes: "Take back",
+          card: { about: "later", line: "It waits in this chat", open: true },
         });
         later.take(cancel);
         return "Taken back";
@@ -306,6 +335,8 @@ function sendLater({ later, consent, ask }: House): OwnTool {
         text: message,
         once: "always",
         bypassed: true,
+        yes: "Send later",
+        card: { about: "later", line: "In this chat, as if you wrote it then", open: true },
       });
       later.add(message, due);
       return `It waits until ${whenIs(due)}`;
@@ -328,7 +359,7 @@ function scheduleTask({ scheduled, agents, here, consent, ask }: House): OwnTool
       "Sets up a task that an agent does by itself at set times, each time in a new chat: a brief in the morning, a look " +
       "at the tests every night. The person is asked, and finds it in Scheduled, where they can change it and read what " +
       "came of it. They hear when there is something to tell. With `change` it changes one that is there, which keeps its " +
-      "results, and with `remove` it deletes one with them. With nothing given it says which there are. For something that goes on in this conversation there is send_later.",
+      "results, and with `remove` it deletes one with them. `pause`, `resume` and `run` one that is there, or read its last `result`. With nothing given it says which there are. For something that goes on in this conversation there is send_later.",
     reads: false,
     destroys: true,
     input: z.object({
@@ -357,18 +388,52 @@ function scheduleTask({ scheduled, agents, here, consent, ask }: House): OwnTool
         ),
       change: z.string().optional().describe("The id of one to change. What is not given stays as it is"),
       remove: z.string().optional().describe("The id of one to delete"),
+      pause: z.string().optional().describe("The id of one that is not to run until it is resumed"),
+      resume: z.string().optional().describe("The id of a paused one"),
+      run: z.string().optional().describe("The id of one to run now"),
+      result: z.string().optional().describe("The id of one whose last result you want to read"),
     }),
-    run: async ({ task, name, folder, agent, changes, change, remove, ...time }) => {
+    run: async ({ task, name, folder, agent, changes, change, remove, pause, resume, run, result, ...time }) => {
+      const doing = [change, remove, pause, resume, run, result].filter((one) => one !== undefined);
+      if (doing.length > 1) throw new Error("One thing at a time: change, remove, pause, resume, run or result");
+      const other = pause ?? resume ?? run ?? result;
+      if (other !== undefined) {
+        const one = scheduled.all().find(({ id }) => id === other);
+        if (!one) throw new Error("There is no task with this id");
+        if (result !== undefined) {
+          const last = one.runs.find(({ state }) => state !== "running");
+          return last
+            ? `${whenIs(last.at)}, ${last.state}:\n\n${scheduled.resultOf(other, last.id) ?? ""}`
+            : "It has not run yet";
+        }
+        if (pause !== undefined) {
+          scheduled.pause(other, true);
+          return "Paused";
+        }
+        await consent.get(ask, {
+          id: `${run === undefined ? "resume" : "run"} ${other}`,
+          title: `${run === undefined ? "Resume" : "Run"} ${one.name}`,
+          text: `${run === undefined ? `${CHANGES[one.changes]}.\n\n` : ""}${one.text}`,
+          once: "always",
+          bypassed: true,
+          yes: run === undefined ? "Resume" : "Run",
+          card: { about: "task", line: run === undefined ? repeatText(one.when) : CHANGES[one.changes] },
+        });
+        if (run === undefined) scheduled.pause(other, false);
+        else scheduled.run(other);
+        return run === undefined ? "It runs at its times again" : "It has begun. The person finds it in Scheduled";
+      }
       if (remove !== undefined) {
         const one = scheduled.all().find(({ id }) => id === remove);
         if (!one) throw new Error("There is no task with this id");
         await consent.get(ask, {
           id: `unschedule ${remove}`,
           title: `Delete the task ${one.name}`,
-          text: `${repeatText(one.when)}. What came of it so far goes with it.`,
+          text: `${repeatText(one.when)}:\n\n${one.text}`,
           once: "always",
           bypassed: true,
           yes: "Delete",
+          card: { about: "task", line: "What came of it so far goes with it", ends: true },
         });
         scheduled.remove(remove);
         return "Deleted";
@@ -410,6 +475,7 @@ function scheduleTask({ scheduled, agents, here, consent, ask }: House): OwnTool
         once: "always",
         bypassed: true,
         yes: before ? "Change" : "Schedule",
+        card: { about: "task", line: when, open: true },
       });
       const id = scheduled.set(config, change);
       const next = scheduled.all().find((one) => one.id === id)?.next;
@@ -461,10 +527,20 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
     reads: true,
     input: z.object({}),
     run: () => {
-      const { terminal, computerUse, windowShots, autoUpdate, preventSleep, web: chosen, name, problem } = config.get();
+      const {
+        terminal,
+        computerUse,
+        windowShots,
+        autoUpdate,
+        preventSleep,
+        git,
+        web: chosen,
+        name,
+        problem,
+      } = config.get();
       const { found, own } = web.engines;
       return JSON.stringify({
-        ...{ name, terminal, computerUse, windowShots, autoUpdate, preventSleep, web: chosen, problem },
+        ...{ name, terminal, computerUse, windowShots, autoUpdate, preventSleep, git, web: chosen, problem },
         engines: [
           { id: "auto", is: "Veynode's own browser when it is installed, or else an empty one of those here" },
           ...(own.isInstalled ? [{ id: "electron", is: "Veynode's own browser" }] : []),
@@ -504,6 +580,7 @@ const change = z.strictObject({
       "While what this computer does not fall asleep by itself. working: while agents work. waiting: also while a " +
         "question waits for the person, and before what is due soon. always: as long as Veynode runs",
     ),
+  git: z.boolean().optional().describe("Whether the Git App that comes with Veynode is used"),
   web: web
     .partial()
     .strict()
@@ -542,6 +619,8 @@ function changeSettings({ config, servers, web: pages, consent, ask, appear }: H
           title: "Change Veynode's settings",
           text: `${more.join(". ")}.`,
           once: "always",
+          yes: "Change",
+          card: { about: "settings", line: "It gives agents more than they have", open: true },
         });
       // They may have set something themselves before they answered.
       if (widened(config.get(), wanted, turned, isShared).some((one) => !more.includes(one)))
@@ -592,9 +671,18 @@ function installAgent({ agents, consent, ask }: House): OwnTool {
     input: z.object({ agent: words(100).describe("Its name or id, or words to look for: gemini") }),
     run: async ({ agent }) => {
       const until = Date.now() + INSTALL_MS;
-      const get = async ({ id, name }: { id: string; name: string }, asks: string, what: string, words: string) => {
+      const get = async (
+        { id, name }: { id: string; name: string },
+        asks: string,
+        what: string,
+        words: string,
+        card: Pick<AskCard, "line" | "command">,
+      ) => {
         if (!agents.isInstalling(id))
-          await consent.get(ask, { id: asks, title: `${what} ${name}`, text: words, once: "always" });
+          await consent.get(ask, {
+            ...{ id: asks, title: `${what} ${name}`, text: words, once: "always" as const },
+            ...{ yes: what, card: { about: "agent" as const, ...card } },
+          });
         const doing = agents.install(id);
         // Nobody may be waiting for it any more.
         doing.catch(() => {});
@@ -611,7 +699,10 @@ function installAgent({ agents, consent, ask }: House): OwnTool {
       const known = builtIn.find(isIt);
       if (known?.isHere) return `${known.name} is here already`;
       if (known?.install)
-        return await get(known, `install ${known.id}`, "Install", `With the command of its maker: ${known.install}`);
+        return await get(known, `install ${known.id}`, "Install", `With the command of its maker: ${known.install}`, {
+          line: "With the command of its maker",
+          command: known.install,
+        });
       const store = await agents.store();
       const one = store.find(isIt);
       if (!one) {
@@ -628,7 +719,9 @@ function installAgent({ agents, consent, ask }: House): OwnTool {
       if (installed === version) return `${name} ${version} is here already`;
       if (!canInstall) throw new Error(`${name} has nothing to install for this computer`);
       const from = `${name} ${version}${by && ` by ${by}`}, from the public registry of agents. It runs on this computer as you.`;
-      return await get(one, `install ${id} ${version}`, installed ? "Update" : "Install", from);
+      return await get(one, `install ${id} ${version}`, installed ? "Update" : "Install", from, {
+        line: installed ? `${installed} → ${version}` : `${version}${by && ` by ${by}`}, runs as you`,
+      });
     },
   });
 }

@@ -42,6 +42,7 @@ function setup(answer = "once", shownOn = 1) {
         did.push(`remove ${id}`);
         chats = chats.filter((one) => one.id !== id);
       },
+      pin: () => {},
     },
     later: {
       all: () => waiting,
@@ -95,6 +96,9 @@ function setup(answer = "once", shownOn = 1) {
         return "t1";
       },
       remove: () => {},
+      pause: (id, paused) => void did.push(`${paused ? "pause" : "resume"} ${id}`),
+      run: (id) => void did.push(`run ${id}`),
+      resultOf: (_, run) => `All of ${run}`,
     },
     ask: (title, text) => {
       asked.push(`${title}: ${text}`);
@@ -274,6 +278,24 @@ test("changes of a task only what is said, and nothing without their yes", async
   await call("schedule_task", { change: "t1", date: "2030-01-31" });
   expect(now().when).toEqual({ kind: "once", date: "2030-01-31", time: "08:00" });
   expect((await call("schedule_task", { change: "t2", time: "09:00" })).isError).toBe(true);
+});
+
+test("a task rests at once, but begins only after a yes, and its last whole result can be read", async () => {
+  const { call, did, asked, task } = setup("no");
+  task({
+    ...{ id: "t1", name: "Tests", text: "Run the tests", agent: "claude", changes: "never" },
+    ...{ when: { kind: "daily", days: [1], time: "08:30" }, zone: "Asia/Tokyo", createdAt: 1, allowed: [] },
+    runs: [
+      { id: "r2", at: 2, state: "running" },
+      { id: "r1", at: 1, state: "done" },
+    ],
+  });
+  await call("schedule_task", { pause: "t1" });
+  expect([did, asked]).toEqual([["pause t1"], []]);
+  for (const how of ["run", "resume"]) expect((await call("schedule_task", { [how]: "t1" })).isError).toBe(true);
+  expect([did.length, asked.length]).toEqual([1, 2]);
+  expect((await call("schedule_task", { result: "t1" })).text).toEndWith("All of r1");
+  expect((await call("schedule_task", { run: "t1", pause: "t1" })).isError).toBe(true);
 });
 
 test("says when no device was there to look different", async () => {

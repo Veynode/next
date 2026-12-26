@@ -1,5 +1,6 @@
 import { createContext, use } from "react"
 
+import { AppIconContext } from "../apps/AppCard"
 import { TakeoverCard } from "../parts/TakeoverCard"
 import type { TakeoverItem } from "./timeline"
 import type { OnAnswer } from "./types"
@@ -34,13 +35,15 @@ export function TakeoverStep({ item, onAnswer }: { item: TakeoverItem; onAnswer:
     onTake,
     onRun,
   } = use(TakeoversContext) ?? {}
+  const drawApp = use(AppIconContext)
   const { id, answer } = item
-  const { terminal, web, ...said } = item.takeover
+  const { terminal, web, server, ...said } = item.takeover
   const tab = terminal?.title ?? web?.site
   const away = tab !== undefined || !isHere
   return (
     <TakeoverCard
       name={id}
+      icon={server === undefined ? undefined : drawApp(server, 40)}
       postpones={false}
       refuses={refuses}
       away={away}
@@ -48,7 +51,8 @@ export function TakeoverStep({ item, onAnswer }: { item: TakeoverItem; onAnswer:
         ...said,
         place: [tab, isHere ? "This computer" : computer].filter(Boolean).join(" · "),
         command: terminal?.command,
-        sticker: terminal ? "terminal" : web ? "globe" : isHere ? "laptop" : "monitor",
+        action: server === undefined ? undefined : "Sign in",
+        sticker: server !== undefined ? "cloud" : terminal ? "terminal" : web ? "globe" : isHere ? "laptop" : "monitor",
         state: answer ?? (running === id ? "running" : taken === id && away ? "active" : "waiting"),
       }}
       onAction={(action) => {

@@ -169,9 +169,14 @@ export type Takeover = {
   terminal?: { tabId: string; title: string; command?: string | undefined } | undefined;
   /** The same, of a web page. `site`: where that was when the agent asked. */
   web?: { tabId: string; site: string } | undefined;
+  /** They sign in to this MCP server of the session's computer. The node says itself when that is done. */
+  server?: string | undefined;
 };
-/** The tab where that is done. Undefined: on the screen. */
+/** The tab where that is done. Undefined: on the screen, or it is a sign-in to a server. */
 export const tabOfTakeover = ({ terminal, web }: Takeover): string | undefined => (terminal ?? web)?.tabId;
+/** Whether that is done on the screen of the session's computer, which is the person's until then. */
+export const isOnScreen = (takeover: Takeover): boolean =>
+  tabOfTakeover(takeover) === undefined && takeover.server === undefined;
 
 /** A password or a key the agent needs and does not get to see: the person gives it, and the node puts it in its place. */
 export type SecretAsk = {

@@ -21,6 +21,7 @@ import { WebPages } from "../bench/web/pages";
 import { TerminalClient } from "../bench/terminal-client";
 import { Terminals } from "../bench/terminals";
 import { serve } from "../server";
+import { service } from "./sign-in.fake";
 import { Devices } from "../server/devices";
 import { AccountStore } from "../store/account-store";
 import { ConfigStore } from "../store/config";
@@ -939,6 +940,50 @@ test("what only the person can do is there after the turn, and how it went is th
   const { events } = await ask("session/open", { sessionId, after: 0 });
   expect(events.filter(({ type }) => type === "prompt")).toHaveLength(8);
   expect(events.at(-1)).toMatchObject({ type: "answer", answer: { kind: "cancelled" } });
+});
+
+test("a server that wants a sign-in is a card in the chat, and the agent goes on with its tools once that is done", async () => {
+  const { url, at } = service();
+  try {
+    const { ask, entry, forget, turn } = await browser();
+    const { id: sessionId } = await ask("session/create", { agent: "fake", config: {} });
+    await ask("session/open", { sessionId, after: 0 });
+    await turn(sessionId, `add ${home} ${JSON.stringify({ name: "notes", server: url })}`);
+    const { requestId } = await entry("permission");
+    await ask("session/answer", { sessionId, requestId, answer: { kind: "option", optionId: "add" } });
+    const { takeover } = await entry("takeover");
+    expect(takeover).toMatchObject({ task: "Sign in to notes", server: "notes" });
+    // Said to be done before it is.
+    const first = await entry("takeover");
+    await ask("session/answer", {
+      ...{ sessionId, requestId: first.requestId },
+      answer: { kind: "handed_back", done: true },
+    });
+    const says = (words: string) =>
+      entry("prompt", ({ content }) => content.some((one) => one.type === "text" && one.text.startsWith(words)));
+    await says("notes still wants a sign-in");
+    await entry("turn_end", ({ seq }) => seq > first.seq);
+
+    const reason = "To read your notes";
+    expect(await turn(sessionId, `own sign_in_server ${JSON.stringify({ name: "notes", reason })}`)).toContain(
+      "End your turn",
+    );
+    const second = await entry("takeover");
+    await fetch((await ask("server/sign_in", { name: "notes" }))!);
+    await entry(
+      "answer",
+      (one) => one.requestId === second.requestId && one.answer.kind === "handed_back" && one.answer.done,
+    );
+    await says("I signed in to notes. You have its tools now");
+    await entry("turn_end", ({ seq }) => seq > second.seq + 2);
+    forget();
+    expect(await turn(sessionId, "tools")).toEqual(["find"]);
+    expect(await turn(sessionId, `own sign_in_server ${JSON.stringify({ name: "notes", reason })}`)).toContain(
+      "needs no sign-in",
+    );
+  } finally {
+    void at.stop(true);
+  }
 });
 
 test("a command does not run for ever when its terminal cannot say that it is over", async () => {

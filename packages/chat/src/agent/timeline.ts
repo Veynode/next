@@ -29,6 +29,8 @@ import {
   type VideoLook,
   videoLookOf,
   mentionsOf,
+  type AskCard,
+  askCardOf,
   metaOf,
   namedPictureOf,
   outlivesTurn,
@@ -194,6 +196,8 @@ export type ToolItem = Base & {
    */
   more?: number | undefined
   ask?: Ask | undefined
+  /** It is a question about something of Veynode's own, which has a card. */
+  card?: AskCard | undefined
   /** The App it brought, which is shown in its place. */
   app?: ChatApp | undefined
   /** The person opened that App by themselves: no call of the agent's brought it. */
@@ -839,6 +843,7 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
   }
   const toolKind = said.kind ?? old.toolKind
   const { app: byApp, workflow, more } = metaOf(said._meta).veynode ?? {}
+  const card = askCardOf(said._meta) ?? old.card
   const { command, content: written, description } = inputOf(said.rawInput)
   const item: ToolItem = {
     ...old,
@@ -862,6 +867,7 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
     purpose: (toolKind === "execute" || command !== undefined ? description?.trim() : undefined) || old.purpose,
     ...terminalOf(said._meta, old.output),
     ...(ask && { ask }),
+    ...(card && { card }),
     ...((known?.more !== undefined || more === true) && { more: base.seq }),
     ...(typeof byApp === "string" && { byApp }),
     ...(outlivesTurn(said) && { outlives: true }),

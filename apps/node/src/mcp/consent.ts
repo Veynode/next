@@ -1,10 +1,10 @@
-import type { Allowed, PermissionOption } from "@veynode/protocol";
+import type { Allowed, AskCard, PermissionOption } from "@veynode/protocol";
 
 import { Allowances } from "./allowances";
 
 /**
  * Asks the person in the conversation: the option they chose, or undefined when nobody answered. `signal`: the question
- * is not open any more. `does`: what a yes does at once. It fails when that does.
+ * is not open any more. `does`: what a yes does at once. It fails when that does. `card`: how it looks.
  */
 export type Ask = (
   title: string,
@@ -12,6 +12,7 @@ export type Ask = (
   options: PermissionOption[],
   signal?: AbortSignal,
   does?: () => Promise<void>,
+  card?: AskCard,
 ) => Promise<string | undefined>;
 /**
  * `always`: what "always" allows, when that is more than this or needs other words where the person can take it back.
@@ -19,6 +20,7 @@ export type Ask = (
  * that allows it once, and `longer` the other. `single`: that is for one call, and not for all that wait beside each
  * other, and of those with the same `always` one is asked about at a time. `no`: what a no is for, when that is more
  * than this. `about`: without it, an app of a computer. `bypassed`: nobody is asked while the person lets the agent do all without a question.
+ * `card`: it is about something of Veynode's own. With one, `always` is not offered.
  * `does`: what a yes does at once, also when no call waits for it any more. It is then done, and nothing is kept for the next.
  */
 export type Need = {
@@ -33,6 +35,7 @@ export type Need = {
   no?: string;
   about?: Allowed["about"];
   bypassed?: true;
+  card?: AskCard;
   does?: () => Promise<void>;
 };
 
@@ -150,7 +153,7 @@ export class Consent {
       asked.isDoing = true;
       await does?.();
     };
-    const answer = ask(title, text, options, closing.signal, does && doIt)
+    const answer = ask(title, text, options, closing.signal, does && doIt, need.card)
       .then((chosen): Answer => {
         if (chosen === undefined) return "closed";
         const isAllowed = chosen === "once" || (chosen === "always" && once !== "always");

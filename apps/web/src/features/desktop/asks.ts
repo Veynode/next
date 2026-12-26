@@ -1,4 +1,4 @@
-import { type Session, tabOfTakeover } from "@veynode/protocol"
+import { isOnScreen, type Session } from "@veynode/protocol"
 
 import type { NodeView } from "../../data/node-view"
 
@@ -10,6 +10,6 @@ export const chatOf = ({ id, parentSessionId }: Session): string => parentSessio
  * other. Also one that is in no list, such as the run of a scheduled task.
  */
 export function asksOnScreen({ sessions, sides }: Pick<NodeView, "sessions" | "sides">, chat?: string) {
-  const all = [...sessions, ...sides].filter(({ takeover }) => takeover && !tabOfTakeover(takeover))
+  const all = [...sessions, ...sides].filter(({ takeover }) => takeover && isOnScreen(takeover))
   return all.find((one) => chatOf(one) === chat) ?? all[0]
 }

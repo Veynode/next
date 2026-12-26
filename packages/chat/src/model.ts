@@ -67,6 +67,8 @@ export type ChatTakeover = {
   sticker: StickerKind
   /** They only have to run this. */
   command?: string | undefined
+  /** What the button says that leads there ("Sign in"), where that is not to open a page or the screen. */
+  action?: string | undefined
   state: TakeoverState
   waited?: string | undefined
   /** What the person said when they gave it back. */

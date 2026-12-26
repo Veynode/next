@@ -14,6 +14,7 @@ import {
   type Session,
   type SessionEntry,
   type SessionEvent,
+  type StoreApp,
 } from "@veynode/protocol";
 import { basename, dirname, resolve } from "node:path";
 
@@ -29,6 +30,7 @@ import { Terminals } from "../bench/terminals";
 import type { WebPages } from "../bench/web/pages";
 import type { Work } from "../mcp/letter-tools";
 import type { OtherComputer } from "../mcp/other-computer";
+import type { AllRunning } from "../mcp/running-tools";
 import type { House } from "../mcp/person-tools";
 import type { McpEntry } from "../mcp/entry";
 import type { Screens } from "../mcp/screens";
@@ -75,9 +77,16 @@ export type Around = {
     begin: (agent: string, folder: string, text: string, how: Work & { by: string }) => string;
     models: (agent: string) => { id: string; name: string }[];
   };
+  /** What runs beside all sessions, for the agent that looks after it. */
+  running: AllRunning;
+  /** The Apps of the Marketplace that this computer can run. */
+  storeApps: () => Promise<StoreApp[]>;
   letters: Letters;
   /** What agents do at set times. */
-  scheduled: Pick<Scheduled, "all" | "find" | "set" | "remove" | "allow" | "waitsFor" | "rests" | "noteFor">;
+  scheduled: Pick<
+    Scheduled,
+    "all" | "find" | "set" | "remove" | "pause" | "run" | "resultOf" | "allow" | "waitsFor" | "rests" | "noteFor"
+  >;
   /** Changes how the pages look that have this session open. How many there are. */
   appear: (sessionId: string, appearance: Appearance) => number;
   /** The log of another chat, for an agent whose person named it. */

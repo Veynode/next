@@ -1,9 +1,18 @@
-import type { Params, PromptContent, ScheduledTask, Session, SignInPage } from "@veynode/protocol";
+import {
+  canRun,
+  canSend,
+  type Params,
+  type PromptContent,
+  type ScheduledTask,
+  type Session,
+  type SignInPage,
+} from "@veynode/protocol";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, sep } from "node:path";
 
 import { nextTitle } from "../bench/terminals";
+import { TABS_PAGE } from "../mcp/running-tools";
 import { plainPath } from "../programs";
 import type { SessionRecord, SessionStore } from "../store/session-store";
 import { type AgentProgram, isInTerminal, lineOf, signInLineOf, updateAgent } from "./agents";
@@ -57,7 +66,7 @@ export class Sessions {
   readonly #offers = new Map<string, Offer>();
 
   constructor(
-    around: Omit<Around, "listener" | "chats" | "logOf" | "originMoved" | "letters">,
+    around: Omit<Around, "listener" | "chats" | "running" | "logOf" | "originMoved" | "letters">,
     { onRemoved, ...listener }: Listener,
   ) {
     const { agents, store, servers, terminals } = around;
@@ -86,6 +95,7 @@ export class Sessions {
         archive: (id, archived) => this.archive(id, archived),
         rename: (id, title) => this.get(id).rename(title),
         remove: (id) => this.remove(id),
+        pin: (id, pinned) => this.get(id).pin(pinned),
         models: (agent) => this.#modelsOf(agent),
         begin: (agent, folder, text, { title, by, reports, model, changes }) => {
           const { id } = this.create(agent, folder, [], { startedBy: by }, { model, changes });
@@ -101,12 +111,27 @@ export class Sessions {
           return id;
         },
       },
+      running: {
+        all: () =>
+          [this.global, ...this.#sessions.values()]
+            .filter(({ draft }) => !draft)
+            .map((one) => ({
+              chat: one === this.global ? TABS_PAGE : one.session.id,
+              title: one.session.title,
+              tasks: one.state.tasks,
+              tabs: one.bench.state.tabs.filter((tab) => canRun(tab) || canSend(tab)),
+            })),
+        stopTask: (chat, task) => this.withAgent(this.#placeOf(chat)).stopTask(task),
+        close: (chat, tabs) => this.get(this.#placeOf(chat)).bench.close(tabs),
+        send: (chat, tab, to) => this.sendTab(this.#placeOf(chat), tab, this.#placeOf(to)),
+      },
       logOf: (id) => this.withAgent(id).events.entries(0),
       originMoved: (from, backTo) => agentsOf().forEach((one) => one.originMoved(from, backTo)),
       letters,
     };
     servers.onChange((which) => {
       if (which === "servers") this.serversChanged();
+      for (const session of this.#agentSessions()) session.lookAtSignIn();
     });
     agents.onChange((stale) => {
       if (stale === undefined) return;
@@ -150,6 +175,11 @@ export class Sessions {
       .slice(0, SHOWN)
       .filter(({ session }) => session.said === undefined);
     for (const [i, session] of silent.entries()) setTimeout(() => session.tellWords(), (i + 1) * APART_MS).unref();
+  }
+
+  /** The id of what an agent calls by it. */
+  #placeOf(chat: string): string {
+    return chat === TABS_PAGE ? this.global.session.id : chat;
   }
 
   #newGlobal(): SessionRecord {

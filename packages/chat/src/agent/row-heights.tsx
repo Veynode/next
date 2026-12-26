@@ -13,6 +13,7 @@ import { mentionsIn } from "./mentions"
 import { labelOf } from "./option-label"
 import { madeHeight, sentHeight, sizeAt } from "./picture-size"
 import { answeredOf } from "./QuestionCard"
+import { isAsking } from "./ToolStep"
 import type { Field } from "./question-fields"
 import { askedIn, askedOf } from "./question-form"
 import {
@@ -444,6 +445,11 @@ function heightInside(
     case "tool": {
       if (item.app && apps) return appHeight === undefined ? by.app : by.appFrame + appHeight
       if (item.workflow) return by.workflow(rowsOfWorkflow(item.workflow).length)
+      if (item.card) {
+        // As many lines as what is unfolded, or runs, takes.
+        if (item.card.open || item.card.command !== undefined) return undefined
+        return by.takeover({ task: item.title, state: isAsking(item) ? "waiting" : "done" })
+      }
       const { ask, status, toolKind } = item
       if (nested.some(waits)) return undefined
       const asks = ask !== undefined && ask.answer === undefined && status !== "stopped" && status !== "unknown"

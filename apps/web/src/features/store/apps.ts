@@ -1,21 +1,11 @@
-import type { McpServerInfo, Params, StoreApp } from "@veynode/protocol"
+import { isServerOfApp, type McpServerInfo, type StoreApp } from "@veynode/protocol"
 import { hasWords } from "@veynode/ui"
 
 import type { Place } from "../../data/nodes"
 
-/** The node lets no argument through that would have to be quoted here. */
-export const configOf = (app: StoreApp): Params<"server/add">["config"] =>
-  app.npm === undefined
-    ? { url: app.url, headers: {} }
-    : { command: ["npx", "-y", `${app.npm}@latest`, ...app.args].join(" "), env: {} }
-
-/** Its server on a computer, whoever added it and under whatever name. */
+/** Its server on a computer. */
 export const serverOf = (app: StoreApp, place: Place): McpServerInfo | undefined =>
-  place.view.servers.find(({ target }) =>
-    app.npm === undefined
-      ? target.replace(/\/$/, "") === app.url.replace(/\/$/, "")
-      : target.split(/\s+/).some((word) => word.replace(/(?<=.)@[^/@]*$/, "") === app.npm),
-  )
+  place.view.servers.find(({ target }) => isServerOfApp(app, target))
 
 /** Whether that computer can have it. Of one that did not say what it runs nobody knows, so it may try. */
 export const runsOn = ({ systems }: StoreApp, { view }: Place): boolean =>

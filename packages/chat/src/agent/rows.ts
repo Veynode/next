@@ -87,7 +87,8 @@ function listOf<T extends TimelineItem>(call: TimelineItem, now: T[]): T[] {
 /** A step of the work that is not for itself: no App or workflow, no plan to agree to, nothing that waits for the person. */
 function stepIn({ item, nested }: Row): Step | undefined {
   if (item.kind === "thought") return { item, nested }
-  if (item.kind !== "tool" || item.app || item.workflow || waits(item) || nested.some(waits)) return undefined
+  if (item.kind !== "tool" || item.app || item.workflow || item.card || waits(item) || nested.some(waits))
+    return undefined
   return item.toolKind === "switch_mode" && textOf(item) !== "" ? undefined : { item, nested }
 }
 

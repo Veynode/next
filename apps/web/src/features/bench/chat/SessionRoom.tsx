@@ -39,6 +39,7 @@ import { AgentIcon } from "../../../shell/AgentIcon"
 import { connected } from "../../../shell/connected"
 import { ComputersNotAllowed } from "../../../shell/ComputerUseNotice"
 import { ConnectionLine } from "../../../shell/ConnectionLine"
+import { useSignInFromChat } from "../../../shell/server-sign-in"
 import { startLike } from "../../../shell/new-chat"
 import { NotConnected } from "../../../shell/NotConnected"
 import { newsOf } from "../../../shell/reach"
@@ -385,6 +386,7 @@ function useTakeovers({ id: sessionId, takeover }: Session, place: Place, tabs: 
   const { sessionId: page = sessionId } = usePage().entry.params
   const bringTab = useBringTab(sessionId)
   const { mutate: run } = useMutation(nodeMutation("session/run", place.node))
+  const signIn = useSignInFromChat(sessionId)
   const [taken, setTaken] = useState<string>()
   const tabId = takeover && tabOfTakeover(takeover)
   // They can also close it. Then the card has its other answer again.
@@ -409,7 +411,9 @@ function useTakeovers({ id: sessionId, takeover }: Session, place: Place, tabs: 
           },
         ),
       onTake: ({ id, takeover }) => {
-        const { terminal, web } = takeover
+        const { terminal, web, server } = takeover
+        // It can be begun again, so the card stays as it is until the node says how it went.
+        if (server !== undefined) return signIn(server)
         if (terminal && isGone)
           return toast.error("This terminal was closed", { sticker: "terminal", detail: terminal.title })
         if (web && isGone) return toast.error("This page was closed", { detail: web.site })
@@ -419,6 +423,6 @@ function useTakeovers({ id: sessionId, takeover }: Session, place: Place, tabs: 
         else if (!isHere) navigator.to(sessionPages.computer, { sessionId: page, computerId }, { search: { take: id } })
       },
     }),
-    [navigator, page, bringTab, name, isHere, refuses, computerId, isGone, taken, run, sessionId, takeover],
+    [navigator, page, bringTab, name, isHere, refuses, computerId, isGone, taken, run, signIn, sessionId, takeover],
   )
 }

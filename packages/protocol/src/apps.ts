@@ -1,4 +1,5 @@
 import type { DesktopSystem } from "./messages";
+import type { McpServerConfig } from "./requests";
 import type { AppCsp } from "./sandbox";
 
 /**
@@ -96,6 +97,18 @@ export type StoreApp = {
   | { /** The npm package, which runs on the computer. */ npm: string; args: string[]; url?: never }
   | { /** Where its service is. */ url: string; npm?: never }
 );
+
+/** What starts it, or where it is. The node lets no argument through that would have to be quoted here. */
+export const configOfApp = (app: StoreApp): McpServerConfig =>
+  app.npm === undefined
+    ? { url: app.url, headers: {} }
+    : { command: ["npx", "-y", `${app.npm}@latest`, ...app.args].join(" "), env: {} };
+
+/** Whether a server with this `target` is that App, whoever added it and under whatever name. */
+export const isServerOfApp = (app: StoreApp, target: string): boolean =>
+  app.npm === undefined
+    ? target.replace(/\/$/, "") === app.url.replace(/\/$/, "")
+    : target.split(/\s+/).some((word) => word.replace(/(?<=.)@[^/@]*$/, "") === app.npm);
 
 /** One call of a tool that brings an App. Its page is asked for with `app/open`. */
 export type AppCall = {

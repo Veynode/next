@@ -194,6 +194,12 @@ export class Questions {
       });
   }
 
+  /** How it went with the server that the person is to sign in to, once that is known. */
+  serverWent(server: string, done: boolean): void {
+    for (const { takeover, give } of [...this.#asked.values()])
+      if (takeover?.server === server) give({ kind: "handed_back", done });
+  }
+
   /** Puts a secret where the question says, once. An error says why it is not there. */
   async giveSecret(requestId: string, secret: string): Promise<void> {
     const asked = this.#asked.get(requestId);
