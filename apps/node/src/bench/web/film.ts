@@ -122,7 +122,22 @@ export class Film {
 
   /** The agent's hand goes there. */
   point({ x, y, by, isDown, ms }: Pick<WebPointer, "x" | "y" | "by" | "isDown" | "ms">): void {
-    if (this.#endedAt === undefined) this.#moves.push({ x, y, by, isDown, ms, at: Date.now() });
+    if (this.#endedAt !== undefined) return;
+    if (this.#moves.length === 0) this.#beginAsItIs();
+    this.#moves.push({ x, y, by, isDown, ms, at: Date.now() });
+  }
+
+  /** Waits until the page has the size it is seen in: it may have just come up beside the talk. */
+  async settle(): Promise<void> {
+    await this.rest();
+    if (this.#moves.length === 0) this.#beginAsItIs();
+  }
+
+  /** A film has one size, that of its first picture. Those before the page got the one it has now are left out. */
+  #beginAsItIs(): void {
+    const now = this.#pictures.at(-1);
+    const other = this.#pictures.findLastIndex(({ width, height }) => width !== now?.width || height !== now.height);
+    for (const { data } of this.#pictures.splice(0, other + 1)) this.#bytes -= data.length;
   }
 
   /** Waits until what has begun on the page is over, or the film would end in the middle of it. But not for ever. */

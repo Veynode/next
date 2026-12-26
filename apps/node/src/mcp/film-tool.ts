@@ -47,11 +47,14 @@ export function filmTool(bench: Bench, user: PageUser, { web, keep, mustSee }: F
         await mustSee(tab, call);
         const gate = gateOf(user, call, tab);
         const { turns } = user.consent;
+        // It comes up now and not at the first step, which would change its size in the middle of the film.
+        user.onUse?.(tab);
         const film = await web.film(tab, url, {
           isFree: () => user.consent.turns === turns && !user.isTaken(tab),
           may: gate.isSeen,
         });
         films.set(tab, film);
+        await film.settle();
         return `It records. Now do what is to be seen, and then call ${RECORD_PAGE} with "stop"`;
       }
       const film = films.get(tab);

@@ -75,3 +75,22 @@ test("nothing is in it that the agent may not see", async () => {
   const { shots } = await film.end();
   expect(shots.flatMap(({ data }) => data ?? [])).toEqual(["ours", "ours again", "the end"]);
 });
+
+test("it begins in the size that the page has when something is done in it", async () => {
+  const look = { begin: () => Promise.resolve(), hear: () => {}, ask: () => Promise.resolve({}) } as unknown as Look;
+  const film = new Film(look, { isFree: () => true, may: () => Promise.resolve(true) }, () => {});
+  const frame = async (data: string, deviceWidth: number, after: number) => {
+    const metadata = { timestamp: (Date.now() + after) / 1000, deviceWidth, deviceHeight: 500 };
+    film.hear({ method: "Page.screencastFrame", params: { data, sessionId: 1, metadata }, sessionId: undefined });
+    for (let turns = 0; turns < 10; turns++) await Promise.resolve();
+  };
+  const begun = film.begin("http://localhost/");
+  await frame("wide", 1000, -200);
+  await begun;
+  await frame("beside the talk", 600, -100);
+  film.point({ x: 1, y: 1, by: "mouse", isDown: false, ms: 0 });
+  await frame("made larger", 800, 100);
+  film.point({ x: 2, y: 1, by: "mouse", isDown: false, ms: 0 });
+  const { shots } = await film.end();
+  expect(shots.flatMap(({ data }) => data ?? [])).toEqual(["beside the talk", "made larger"]);
+});
