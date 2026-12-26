@@ -5,6 +5,27 @@ import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { cn } from "cn"
 
 /**
+ * How high the drawers are. Base UI writes that on the drawer each time it is another, and what is reckoned from it is
+ * read by the drawer alone. Handed down, all that is in the drawer would be styled again in each frame in which it grows:
+ * with a thousand elements in it most of the frames were left out.
+ */
+const OWN_HEIGHTS = [
+  "--drawer-height",
+  "--drawer-frontmost-height",
+  "--drawer-content-height",
+  "--stack-height",
+  "--stack-peek-offset",
+]
+if (typeof CSS !== "undefined" && "registerProperty" in CSS)
+  for (const name of OWN_HEIGHTS) {
+    try {
+      CSS.registerProperty({ name, syntax: "*", inherits: false })
+    } catch {
+      // It is there already.
+    }
+  }
+
+/**
  * Base UI registers these as the first drawer opens, and the browser then styles the whole page again, between the tap
  * and the first picture of the menu. Here it happens with the code, exactly as there: a second time does nothing.
  */

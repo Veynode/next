@@ -3,7 +3,7 @@
  * the numbers stay in one place. `motion` is Motion's async component: layout and drag code load
  * the first time something needs them, so the first page carries only Motion's shell.
  */
-export { AnimatePresence, motion, Reorder, useDragControls, useReducedMotion } from "motion/react"
+export { AnimatePresence, motion, Reorder, useDragControls, usePresence, useReducedMotion } from "motion/react"
 export { MotionProvider } from "./MotionProvider"
 export { hop, settle, shake } from "./signals"
 export { duration, ease, transitions } from "./tokens"
