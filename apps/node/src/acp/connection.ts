@@ -26,6 +26,7 @@ import { TASKS, tasksOf, type Unlisted, withoutTaskUpdates } from "./claude-task
 import type { ClaudeTaskNews } from "./claude-workflow";
 import { isEnding } from "./ending";
 import { withGoalTurns } from "./codex-goal";
+import { withElsewhere } from "./codex-shared";
 import { FAILURES, NotStarted } from "./failures";
 import { type Cursor, withoutCursors } from "./going-back";
 import { Wire, type WireState } from "./wire";
@@ -35,8 +36,9 @@ export type AgentHandlers = {
   onUpdate: (sessionId: string, update: SessionUpdate) => void;
   /** A place in the session that it can go back to. */
   onCursor?: (sessionId: string, cursor: Cursor) => void;
-  onPermission: (request: RequestPermissionRequest) => Promise<RequestPermissionResponse>;
-  onQuestion: (request: CreateElicitationRequest) => Promise<CreateElicitationResponse>;
+  /** `signal`: it needs no answer any more. */
+  onPermission: (request: RequestPermissionRequest, signal?: AbortSignal) => Promise<RequestPermissionResponse>;
+  onQuestion: (request: CreateElicitationRequest, signal?: AbortSignal) => Promise<CreateElicitationResponse>;
   /** What it does in the background now, all of it. */
   onTasks?: (sessionId: string, tasks: BackgroundTask[]) => void;
   /** How one of them goes, or how it ended. */
@@ -60,6 +62,8 @@ export type AgentConnection = {
   signIns: AuthMethod[];
   /** Whether it takes a prompt into the turn that is running. */
   steers: boolean;
+  /** Whether it tells a session without opening it: nothing is written, and another program may be at work in it. */
+  reads: boolean;
   /** Where it asks the MCP servers it gets from us. */
   provider: McpOverAcpProvider;
   /** What Claude Code said of its context, by session. */
@@ -131,9 +135,9 @@ export async function connectAgent(
     .onNotification(SIGN_IN_PAGE, { parse: (params) => params as { authUrl?: string } }, ({ params }) => {
       if (params.authUrl && /^https?:/.test(params.authUrl)) handlers.onSignInPage?.({ url: params.authUrl });
     })
-    .onRequest(methods.client.session.requestPermission, ({ params }) => handlers.onPermission(params))
-    .onRequest(methods.client.elicitation.create, ({ params }) => {
-      if (params.mode !== "url" || !handlers.onSignInPage) return handlers.onQuestion(params);
+    .onRequest(methods.client.session.requestPermission, ({ params, signal }) => handlers.onPermission(params, signal))
+    .onRequest(methods.client.elicitation.create, ({ params, signal }) => {
+      if (params.mode !== "url" || !handlers.onSignInPage) return handlers.onQuestion(params, signal);
       const { url, message } = params;
       if (typeof url !== "string" || !/^https?:/.test(url)) return { action: "decline" };
       handlers.onSignInPage({ url, words: message });
@@ -143,6 +147,7 @@ export async function connectAgent(
     .connect({
       writable,
       readable: readable
+        .pipeThrough(withElsewhere())
         .pipeThrough(withGoalTurns())
         .pipeThrough(withoutTaskUpdates((now) => handlers.onUnlisted?.(now)))
         .pipeThrough(withoutCursors((sessionId, cursor) => handlers.onCursor?.(sessionId, cursor))),
@@ -198,6 +203,7 @@ export async function connectAgent(
     if (protocolVersion !== PROTOCOL_VERSION)
       throw new Error(`${program.name} speaks version ${protocolVersion} of ACP, Veynode version ${PROTOCOL_VERSION}`);
     const { supported: steers = false } = (_meta?.steering ?? {}) as { supported?: boolean };
+    const { supported: reads = false } = (_meta?.sessionRead ?? {}) as { supported?: boolean };
     const capabilities = agentCapabilities ?? {};
     const signIns = authMethods ?? [];
     const taken = held && {
@@ -210,7 +216,7 @@ export async function connectAgent(
       },
     };
     const { agent } = connection;
-    return { agent, capabilities, signIns, steers, provider, contexts, lost, lastWords, hold, taken };
+    return { agent, capabilities, signIns, steers, reads, provider, contexts, lost, lastWords, hold, taken };
   } catch (error) {
     close();
     const said = await lastWords();

@@ -74,6 +74,8 @@ export type SessionRecord = AgentRecord & {
   onlyTells?: true | undefined;
   /** Of a chat that was begun from another one: the session of its agent there, until it has a copy of that. */
   from?: string | undefined;
+  /** It is here because the agent has it, and the person has written nothing in it here. */
+  synced?: true | undefined;
   /** Its agent is still to forget what the log does not have any more. */
   backTo?: BackTo | undefined;
   /** The chats whose agents and its own may write to each other. */
@@ -139,6 +141,7 @@ export class SessionStore {
   readonly #folder: string;
   readonly #made: string;
   readonly #files: string;
+  readonly #deleted: string;
   /** What the disk did not take, as when it is full. */
   readonly #unwritten = new Set<string>();
 
@@ -146,6 +149,7 @@ export class SessionStore {
     this.#folder = join(home, "sessions");
     this.#made = join(home, "folders");
     this.#files = join(home, "files");
+    this.#deleted = join(home, "deleted-sessions.json");
     // Conversations hold code and secrets: nobody else on this computer reads them.
     mkdirSync(this.#folder, { recursive: true, mode: 0o700 });
     mkdirSync(this.#made, { recursive: true, mode: 0o700 });
@@ -275,6 +279,20 @@ export class SessionStore {
 
   readView(id: string, name: string): AppView {
     return JSON.parse(readFileSync(join(this.#folder, id, "views", `${name}.json`), "utf8")) as AppView;
+  }
+
+  /** The sessions of agents, by their ids there, whose chats the person deleted here: they are not to come back. */
+  deleted(): Set<string> {
+    const ids = readJson<unknown>(this.#deleted);
+    return new Set(Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : []);
+  }
+
+  saveDeleted(ids: Set<string>): void {
+    try {
+      replaceFile(this.#deleted, JSON.stringify([...ids]));
+    } catch (error) {
+      console.warn("Which chats were deleted cannot be written:", error);
+    }
   }
 
   /** An empty folder for a session to work in. */

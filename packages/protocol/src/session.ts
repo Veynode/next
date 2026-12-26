@@ -250,6 +250,8 @@ export type SessionState = {
   bench: Bench;
   /** The tab with what the agent uses in this turn, such as a screen or a simulator. */
   atWork?: string | null | undefined;
+  /** Another program works in it, such as the agent's own in a terminal. What the person sends waits until that rests. */
+  worksElsewhere?: boolean | undefined;
 };
 
 /** What the person allowed with "Always in this chat", until they take it back (`session/disallow`). */

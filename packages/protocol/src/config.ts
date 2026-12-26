@@ -26,6 +26,9 @@ export type Appearance = {
 export const PREVENT_SLEEP = ["never", "working", "waiting", "always"] as const;
 export type PreventSleep = (typeof PREVENT_SLEEP)[number];
 
+export const SYNC_SINCE = ["week", "month", "all"] as const;
+export type SyncSince = (typeof SYNC_SINCE)[number];
+
 /** What the person set in `config.json`, in Settings or by hand. */
 export type Config = {
   terminal: TerminalConfig;
@@ -38,6 +41,10 @@ export type Config = {
   /** Whether it changes to a new version by itself, while nobody and no agent uses it. */
   autoUpdate: boolean;
   preventSleep: PreventSleep;
+  /** Whether all sessions of its agents are chats here, also those begun elsewhere. */
+  syncChats: boolean;
+  /** Of these only the ones used in that time. */
+  syncSince: SyncSince;
   /** Whether the Git App that comes with Veynode is used here. It is called as in `OWN_APPS`. */
   git: boolean;
   /** This computer's, wherever it is shown. Without one it has the usual one of its kind. */
@@ -54,6 +61,8 @@ export const defaultConfig: Config = {
   windowShots: true,
   autoUpdate: true,
   preventSleep: "waiting",
+  syncChats: false,
+  syncSince: "month",
   git: true,
   web: { engine: AUTO_ENGINE, closedToAgents: [] },
 };

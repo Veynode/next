@@ -10,7 +10,10 @@ import { answerOf, besideCode, find, isInstalled, isWindows, quoted, shell, with
 import { antigravityQuota } from "./antigravity-quota";
 import type { Bridge } from "./bridge";
 import { type ClaudeContext, readClaudeContext } from "./claude-context";
+import { claudeElsewhere, claudeSessions, type Elsewhere } from "./claude-elsewhere";
 import { claudeSdk, type Published } from "./claude-sdk";
+import { codexElsewhere } from "./codex-elsewhere";
+import { canShare, codexSocket, placeLine } from "./codex-server";
 
 /** A session as its agent knows it, and the model it is set to. */
 export type SessionToRead = { sessionId: string; cwd: string; model: string | boolean | undefined };
@@ -68,6 +71,20 @@ export type AgentProgram = Agent & {
    * of what makes a coding agent. Without it the agent is asked as it is, with the least thought.
    */
   small?: Record<string, unknown>;
+  /** How another program has a session of it. Without it nobody follows what is said there. */
+  elsewhere?: (sessionId: string, cwd: string) => Promise<Elsewhere | undefined>;
+  /**
+   * The folder with all its sessions: something changes in there when one goes on. Not for one that keeps their files
+   * open, as Codex does: macOS tells of a change once they are closed.
+   */
+  keepsIn?: () => string;
+  /**
+   * For one whose sessions several programs can be at work in at once: tells when the person wants Veynode to be one of
+   * them. The agents that start after that are.
+   */
+  share?: (isWanted: () => boolean) => void;
+  /** Whether that is so now. */
+  isShared?: () => boolean;
   /** What is in a session's context. */
   readContext?: (
     agent: ClientContext,
@@ -244,8 +261,24 @@ const agyVersion = () => versionOf(find("agy") ?? "agy");
  */
 const installer = (unix: string, windows: string) => (isWindows ? windows : unix);
 
-/** `root`: Veynode's folder. */
-export const agentsIn = (root: string): AgentProgram[] => [
+/** Codex, with a way to its background server. `line`: the command of codex-line.ts, and the file that is to say it. */
+function sharedCodex(line: { file: string; command: string[] } | undefined) {
+  const own = adapter(() => import.meta.resolve("@agentclientprotocol/codex-acp"), "codex", "CODEX_PATH");
+  if (!line || !canShare) return own;
+  let isWanted = () => false;
+  return {
+    ...own,
+    share: (wanted: () => boolean) => void (isWanted = wanted),
+    isShared: () => isWanted() && existsSync(codexSocket()),
+    env: async () => {
+      const [env, codex] = [await own.env(), own.own()];
+      return isWanted() && codex ? { ...env, CODEX_PATH: placeLine(line.file, line.command, codex) } : env;
+    },
+  };
+}
+
+/** `root`: Veynode's folder. `line`: see `sharedCodex`. */
+export const agentsIn = (root: string, line?: { file: string; command: string[] }): AgentProgram[] => [
   {
     id: "claude",
     name: "Claude Code",
@@ -281,12 +314,14 @@ export const agentsIn = (root: string): AgentProgram[] => [
       },
     },
     readContext: readClaudeContext,
+    elsewhere: claudeElsewhere,
+    keepsIn: claudeSessions,
   },
   {
     id: "codex",
     name: "Codex",
     color: "#7a9dff",
-    ...adapter(() => import.meta.resolve("@agentclientprotocol/codex-acp"), "codex", "CODEX_PATH"),
+    ...sharedCodex(line),
     signIn: "Run `codex login` in a terminal.",
     signInWith: { here: "login", away: "login --device-auth", unseen: true },
     updateWith: "update",
@@ -295,6 +330,7 @@ export const agentsIn = (root: string): AgentProgram[] => [
       "irm https://chatgpt.com/codex/install.ps1 | iex",
     ),
     signInStatus: { args: ["login", "status"], signedOut: /not logged in/i, needed: codexUsesOpenAi },
+    elsewhere: (sessionId) => codexElsewhere(sessionId),
   },
   {
     // It speaks ACP itself.

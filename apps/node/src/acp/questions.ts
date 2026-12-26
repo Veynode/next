@@ -87,11 +87,11 @@ export class Questions {
   }
 
   /** What the agent itself asks. It may have done so before the node was started again: then the person sees that one. */
-  askOfAgent(question: (requestId: string) => Question): Promise<Given> {
+  askOfAgent(question: (requestId: string) => Question, signal?: AbortSignal): Promise<Given> {
     const now = question("");
     const { open } = this.needs.events();
     const known = open.find(({ requestId, ...one }) => !this.#asked.has(requestId) && isSame(one, now));
-    return this.#ask(question, "agent", { known: known?.requestId });
+    return this.#ask(question, "agent", { known: known?.requestId, signal });
   }
 
   ask(question: (requestId: string) => Question, by: By = "agent", signal?: AbortSignal, put?: Put): Promise<Given> {
@@ -102,10 +102,10 @@ export class Questions {
   #ask(
     question: (requestId: string) => Question,
     by: By,
-    of: { known: string | undefined } | { signal: AbortSignal | undefined; put: Put | undefined },
+    of: { signal: AbortSignal | undefined } & ({ known: string | undefined } | { put: Put | undefined }),
   ): Promise<Given> {
     const isOfAgent = "known" in of;
-    const { known, signal, put } = { known: undefined, signal: undefined, put: undefined, ...of };
+    const { known, signal, put } = { known: undefined, put: undefined, ...of };
     const { events, log, clean, isStopped, onChange } = this.needs;
     if (isStopped() && by !== "app") return Promise.resolve({ kind: "cancelled" });
     const requestId = known ?? crypto.randomUUID();

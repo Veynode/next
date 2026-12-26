@@ -533,6 +533,8 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
         windowShots,
         autoUpdate,
         preventSleep,
+        syncChats,
+        syncSince,
         git,
         web: chosen,
         name,
@@ -540,7 +542,19 @@ function readSettings({ config, servers, agents, web }: House): OwnTool {
       } = config.get();
       const { found, own } = web.engines;
       return JSON.stringify({
-        ...{ name, terminal, computerUse, windowShots, autoUpdate, preventSleep, git, web: chosen, problem },
+        ...{
+          name,
+          terminal,
+          computerUse,
+          windowShots,
+          autoUpdate,
+          preventSleep,
+          syncChats,
+          syncSince,
+          git,
+          web: chosen,
+          problem,
+        },
         engines: [
           { id: "auto", is: "Veynode's own browser when it is installed, or else an empty one of those here" },
           ...(own.isInstalled ? [{ id: "electron", is: "Veynode's own browser" }] : []),
@@ -580,6 +594,13 @@ const change = z.strictObject({
       "While what this computer does not fall asleep by itself. working: while agents work. waiting: also while a " +
         "question waits for the person, and before what is due soon. always: as long as Veynode runs",
     ),
+  syncChats: z
+    .boolean()
+    .optional()
+    .describe("Whether all sessions of the agents on this computer are chats here, also those begun in a terminal"),
+  syncSince: settings.shape.syncSince
+    .optional()
+    .describe("Of these only the ones used in the last 7 or 30 days, or all"),
   git: z.boolean().optional().describe("Whether the Git App that comes with Veynode is used"),
   web: web
     .partial()

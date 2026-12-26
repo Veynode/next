@@ -147,7 +147,7 @@ agent({ name: "fake" })
     if (said[sessionId]) return { configOptions: options() };
     appendFileSync(PROMPTED, "elsewhere\\n");
     await text("user_message_chunk", "Fix it");
-    await text("agent_message_chunk", "Fixed");
+    await text("agent_message_chunk", "Fixed with hunter2-secret");
     return { configOptions: options() };
   })
   .onRequest(methods.agent.session.new, async ({ params: { cwd, additionalDirectories }, client }) => {
@@ -419,6 +419,7 @@ const start = (port = 0, key = "", onStop?: () => void) =>
     },
     account: new AccountStore(join(home, "data")),
     gateway: "http://127.0.0.1:1",
+    passing: [],
     config: new ConfigStore(join(home, "data")),
     peers: { port: 0 },
   });
@@ -2620,6 +2621,53 @@ test("a chat the agent has from elsewhere can be found, imported once, and goes 
   await ask("session/prompt", { sessionId, prompt: text("more") });
   expect(await entry("update")).toMatchObject({ update: { content: { text: "You said more" } } });
   await expect(ask("history/import", { agent: "fake", id: "p9" })).rejects.toThrow("does not have this chat");
+});
+
+test("what Veynode itself keeps is not in a chat that comes from elsewhere either", async () => {
+  const { ask, until } = await browser();
+  // The agent says just that in both.
+  await ask("server/add", {
+    name: "shop",
+    config: { url: "http://127.0.0.1:9/mcp", headers: { Authorization: "Bearer hunter2-secret" } },
+  });
+  const imported = await ask("history/import", { agent: "fake", id: "p1" });
+  await ask("config/set", { syncChats: true, syncSince: "all" });
+  const synced = await until((m) =>
+    "event" in m && m.event === "session" && m.session.title === "Fix the footer" ? m.session : undefined,
+  );
+  for (const { id } of [imported, synced]) {
+    const { events } = await ask("session/open", { sessionId: id, after: 0 });
+    expect(events[1]).toMatchObject({ update: { content: { text: "Fixed with [hidden]" } } });
+  }
+});
+
+test("all sessions of an agent are chats while the person wants that, but none that they deleted", async () => {
+  const { ask, until } = await browser();
+  const comes = (title: string, after = 0) => {
+    let seen = 0;
+    return until((m) =>
+      "event" in m && m.event === "session" && m.session.title === title && seen++ === after ? m.session : undefined,
+    );
+  };
+  const goes = (id: string) =>
+    until((m) => ("event" in m && m.event === "session_removed" && m.sessionId === id ? true : undefined));
+  await ask("config/set", { syncChats: true, syncSince: "all" });
+  const [header, footer] = await Promise.all([comes("Fix the header"), comes("Fix the footer")]);
+  expect(footer.updatedAt).toBe(Date.parse("2026-12-01T10:00:00Z"));
+  expect(kinds((await ask("session/open", { sessionId: footer.id, after: 0 })).events)).toEqual([
+    "prompt",
+    "update",
+    "turn_end",
+  ]);
+  await ask("session/remove", { sessionId: header.id });
+  await ask("session/prompt", { sessionId: footer.id, prompt: text("more") });
+  await ask("config/set", { syncChats: false });
+  await ask("history/import", { agent: "fake", id: "p1" }).then(({ id }) => ask("session/remove", { sessionId: id }));
+  const own = await browser();
+  // What they have written in stays.
+  const { sessions } = await own.until((m) => ("event" in m && m.event === "hello" ? m : undefined));
+  expect(sessions.map(({ title }) => title)).toEqual(["Fix the footer"]);
+  await goes(header.id);
 });
 
 test("a command of the person's goes to the agent with what it printed, and comes back with the arrows", async () => {
