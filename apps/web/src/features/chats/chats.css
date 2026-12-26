@@ -4,26 +4,27 @@
   --foot: var(--stack-inset-bottom, 0px);
 }
 
-/* On a phone New, Tabs and so on float over the foot of the list, in reach of the thumb wherever it is scrolled to. */
-[data-slot="chats-page"]:has(> [data-slot="dock"]) {
+/* On a phone New, Tabs and so on float over the foot of the list, in reach of the thumb wherever it is scrolled to.
+   No `:has()` on the page itself: with one, each row that comes while the list scrolls has all of it styled anew. */
+[data-slot="chats-page"][data-floats] {
   --head: calc(var(--stack-inset-top, 0px) + 8px);
   --rest: max(8px, var(--stack-inset-bottom, 0px));
   --foot: calc(var(--rest) + 76px);
-}
-/* The notices float there as well, over the rows: these go on behind them and are gone behind the icons, as without
-   one. At its end the list stops above them, by about as much as each takes. */
-[data-slot="chats-page"]:has(> [data-slot="dock"]):has(> [data-slot="sidebar-footer"]) {
+  /* The notices float there as well, over the rows: these go on behind them and are gone behind the icons, as without
+     one. At its end the list stops above them, by about as much as each takes. */
   display: grid;
   flex: 1;
   grid-template: minmax(0, 1fr) auto auto auto / minmax(0, 1fr);
   min-height: 0;
 
   > [data-slot="sidebar-content"] {
-    --notices: 76px;
     grid-area: 1 / 1 / -1 / 1;
-    padding-bottom: calc(var(--foot) + var(--notices));
-    mask-image: none;
+    padding-bottom: calc(var(--foot) + var(--notices, 0px));
 
+    &:has(~ [data-slot="sidebar-footer"]) {
+      --notices: 76px;
+      mask-image: none;
+    }
     &:has(~ [data-slot="sidebar-footer"] ~ [data-slot="sidebar-footer"]) {
       --notices: 152px;
     }

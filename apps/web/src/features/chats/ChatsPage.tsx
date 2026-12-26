@@ -114,7 +114,7 @@ export function ChatsPage() {
     </SidebarMenu>
   )
   return (
-    <div data-slot="chats-page" className="contents">
+    <div data-slot="chats-page" data-floats={phone || undefined} className="contents">
       {/* The first row sits level with the title of the page beside it. */}
       <Content layoutScroll className="pt-(--head) pb-(--foot)">
         {!phone && <SidebarGroup className="pt-1.5">{pages}</SidebarGroup>}
