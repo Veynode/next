@@ -1,8 +1,10 @@
 import { InstallCommand } from "../parts/Command";
+import { Glow } from "../parts/Glow";
 
 export function Hero() {
   return (
     <div className="wrap hero" id="hero">
+      <Glow />
       <h1>One ADE for all your computers</h1>
       <p className="lead">
         Run Claude Code, Codex and other coding agents on your Mac, Windows and Linux computers. Work with all of them
