@@ -285,6 +285,27 @@ html[data-pressed] :where(a, button):focus-visible {
     font-size: var(--text-lg);
   }
 }
+/* The 2px between two rows are theirs too, unseen: or the hand would blink to an arrow there. */
+@variant md {
+  [data-slot="sidebar-menu-button"],
+  [data-slot="sidebar-menu-sub-button"] {
+    position: relative;
+    &::before,
+    &::after {
+      position: absolute;
+      inset: 100% 0 auto;
+      height: 1px;
+      content: "";
+    }
+    &::before {
+      inset: auto 0 100%;
+    }
+  }
+  [data-slot="sidebar-menu-button"] {
+    overflow: clip;
+    overflow-clip-margin: 1px;
+  }
+}
 /* Folded to its icons, a row has 16px for its icon: a 24px sticker stays in the middle of it. */
 [data-collapsible="icon"] [data-slot="sidebar-menu-button"] > [data-sticker] {
   margin-inline: -4px;

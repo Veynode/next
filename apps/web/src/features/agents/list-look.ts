@@ -1,8 +1,11 @@
 import "./chat-rows.css"
 
-/** For the list of chats and for its skeleton: they are as high, so nothing moves when the chats come. */
+/**
+ * For the list of chats and for its skeleton: they are as high, so nothing moves when the chats come. The 2px under a
+ * folder are its own too, or the hand would blink to an arrow there.
+ */
 export const FOLDER_ROW =
-  "flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-sm max-md:h-11 max-md:rounded-xl max-md:text-base"
+  "relative flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-sm md:after:absolute md:after:inset-x-0 md:after:top-full md:after:h-0.5 max-md:h-11 max-md:rounded-xl max-md:text-base"
 /** As wide as the icons of the rows above, which are larger on a phone, and with the icon in the middle. */
 export const ROW_ICON = "grid w-6 flex-none place-items-center max-md:w-8"
 /**
