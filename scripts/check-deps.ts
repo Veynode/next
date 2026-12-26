@@ -27,7 +27,7 @@ const ALLOWED: Record<string, string[]> = {
   node: ["protocol", "crypto", "link", "relay"],
   web: ["ui", "chat", "link", "protocol", "navigation", "keyboard", "virtual-list"],
   "relay-cf": ["relay", "protocol", "crypto"],
-  git: ["ui"],
+  git: ["ui", "virtual-list"],
   website: ["protocol"],
   sandbox: ["protocol"],
 };

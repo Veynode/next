@@ -1,4 +1,5 @@
 import { Button, fileSticker, Input, Spinner, Sticker, Toggle, useIsMobile, whenOf } from "@veynode/ui"
+import { VirtualList } from "@veynode/virtual-list"
 import { ChevronDownIcon, UserPenIcon, XIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
@@ -104,8 +105,8 @@ export function History({ status, onAdd }: HistoryProps) {
             commits={commits}
             graph={graph}
             status={status}
-            // Another list starts at its top.
-            key={JSON.stringify(of)}
+            // Another list starts at its top, also that of what was searched, once it is here.
+            key={log.of}
             onEnd={log.more ? more : undefined}
             version={version}
             means={means}
@@ -217,26 +218,38 @@ function Commits({ commits, graph, status, onEnd, version, means }: CommitsProps
   const width = graph && graphWidth(graph)
   return (
     <Rows items={commits} deedsOf={(commit) => commitDeeds(commit, { ...means, run })}>
-      {commits.map((commit, i) => (
-        <Row
-          key={commit.hash}
-          hash={commit.hash}
-          mark={
-            graph?.[i] &&
-            width !== undefined && (
-              <Graph row={graph[i]} width={width} height={height} merge={commit.parents.length > 1} />
-            )
-          }
-          title={
-            <>
-              <span className="min-w-0 truncate max-md:text-base">{commit.subject}</span>
-              <Refs commit={commit} branch={status.branch} most={phone ? 1 : 2} />
-            </>
-          }
-          detail={`${commit.author} · ${whenOf(commit.at)}`}
-          onClick={() => change({ opened: commit.hash })}
-        />
-      ))}
+      <VirtualList
+        items={commits.map((commit, i) => ({
+          id: commit.hash,
+          commit,
+          line: graph?.[i],
+          width,
+          rowHeight: height,
+          branch: status.branch,
+          most: phone ? 1 : 2,
+        }))}
+        height={height}
+      >
+        {({ commit, line, width, rowHeight, branch, most }) => (
+          <Row
+            hash={commit.hash}
+            mark={
+              line &&
+              width !== undefined && (
+                <Graph row={line} width={width} height={rowHeight} merge={commit.parents.length > 1} />
+              )
+            }
+            title={
+              <>
+                <span className="min-w-0 truncate max-md:text-base">{commit.subject}</span>
+                <Refs commit={commit} branch={branch} most={most} />
+              </>
+            }
+            detail={`${commit.author} · ${whenOf(commit.at)}`}
+            onClick={() => change({ opened: commit.hash })}
+          />
+        )}
+      </VirtualList>
       {/* A new one after each time: it may still be in view. */}
       {onEnd && <End key={`${commits.length} ${version}`} onSeen={onEnd} />}
     </Rows>
