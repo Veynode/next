@@ -5,6 +5,7 @@ import { join } from "node:path";
 const HOLDERS = {
   computerUse: { name: "Veynode Computer Use", at: "computer-use" },
   access: { name: "Veynode", at: "access" },
+  notices: { name: "Veynode", at: "notices" },
 } as const;
 type Kind = keyof typeof HOLDERS;
 
@@ -15,7 +16,7 @@ const programOf = (kind: Kind) => {
 
 /**
  * A program that holds permissions of macOS for those that are started through it: `computerUse` for the ones that see
- * and control this computer, `access` for the node, the agents and the terminals. macOS knows it by its bytes, so it lives in `home`, outside every version of Veynode, and an update leaves
+ * and control this computer, `access` for the node, the agents and the terminals. `notices` shows the notifications. macOS knows it by its bytes, so it lives in `home`, outside every version of Veynode, and an update leaves
  * it as it is: only one with a higher revision takes its place, and then the person has to allow it again. `brought`: the
  * folder of the one that came with this version. Undefined where there is none.
  */

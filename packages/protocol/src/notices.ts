@@ -10,6 +10,9 @@ export type Notice = {
   take?: string | undefined;
 };
 
+/** Whether the system of a computer lets Veynode show notifications there. `unasked`: the person has not said yet. */
+export type NoticesLet = "allowed" | "denied" | "unasked";
+
 /**
  * Where a browser can be reached while no page of it is open: what `PushManager` gives it, and the two halves of the
  * key it asked for that with. Each browser makes that key itself and hands it to the person's computers, so these say

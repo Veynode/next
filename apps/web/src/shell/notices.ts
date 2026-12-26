@@ -1,4 +1,4 @@
-import type { Notice } from "@veynode/protocol"
+import type { NoticesLet } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 import { getDefaultStore, useAtomValue } from "jotai"
 import { useEffect } from "react"
@@ -19,7 +19,9 @@ export const noticesAtom = savedAtom("notices", oneOf(["off", "waits", "all"]), 
 /** Why this browser cannot show any, in two words, and what helps. */
 export function noNotices(): [problem: string, reason: string] | undefined {
   if (!isSecureContext) return ["Needs https", "A browser shows notifications only of pages with https."]
-  if (!windowBridge() && !("PushManager" in window && "serviceWorker" in navigator))
+  // Only the system knows: `letHere`.
+  if (windowBridge()) return undefined
+  if (!("PushManager" in window && "serviceWorker" in navigator))
     return isIos(navigator)
       ? [
           "Home Screen first",
@@ -31,16 +33,30 @@ export function noNotices(): [problem: string, reason: string] | undefined {
   return undefined
 }
 
+/** Whether the system lets the window show some. The node of this computer knows: it shows them. */
+export async function letHere(ask: boolean): Promise<NoticesLet> {
+  const here = nodes.view().places.find(({ isHere }) => isHere)
+  if (!here) throw new Error("Veynode on this computer cannot be reached")
+  return (await here.node.request("notices/allow", { ask })).let
+}
+
 /** To be called on a press: only then a browser asks the person. */
 export async function allowNotices(): Promise<void> {
+  const bridge = windowBridge()
+  if (bridge) {
+    if ((await letHere(true)) === "allowed") return
+    throw new Error("Allow notifications of Veynode in System Settings, Notifications")
+  }
   if ((await Notification.requestPermission()) !== "granted") throw new Error("Notifications were not allowed")
-  if (!windowBridge()) await pushAddress()
+  await pushAddress()
 }
 
 const reachable = () => nodes.view().places.filter(({ view }) => view.status === "online")
 
 export async function endNotices(): Promise<void> {
   const endpoint = windowBridge() ? undefined : await endPush()
+  // It has no address any more, and the window of this computer is not to lose its own by that.
+  if (!windowBridge() && endpoint === undefined) return
   // One that is off finds out when it writes to that address.
   await Promise.allSettled(reachable().map(({ node }) => node.request("notices/remove", { endpoint })))
 }
@@ -56,7 +72,8 @@ function useThere(): string {
 function useRegister(names: string) {
   const wanted = useAtomValue(noticesAtom)
   useEffect(() => {
-    if (wanted === "off" || names === "" || noNotices() || Notification.permission !== "granted") return
+    if (wanted === "off" || names === "" || noNotices()) return
+    if (!windowBridge() && Notification.permission !== "granted") return
     void (async () => {
       const push = windowBridge() ? undefined : await pushAddress()
       // Switched off meanwhile.
@@ -164,21 +181,25 @@ export function Notices(): null {
       if (task !== undefined && take === undefined) navigator.to(pageHere("/scheduled/$taskId"), { taskId: task })
       else navigator.to(sessionPages.session, { sessionId }, { search: { take } })
     }
-    // The window has no push service: it is told while it is there.
-    const show = ({ sessionId, title, body, take, task }: Notice) => {
-      new Notification(title, { body, tag: task ?? sessionId }).onclick = () => {
-        window.focus()
-        open(sessionId, take, task)
-      }
-    }
-    if (windowBridge()) for (const { node } of places) node.onNotice = show
+    // The window has no push service: it hears of the chats on other computers while it is there.
+    const bridge = windowBridge()
+    const here = bridge && places.find(({ isHere }) => isHere)
+    if (here)
+      for (const { node } of places)
+        node.onNotice = (notice) => void here.node.request("notices/show", { notice }).catch(console.warn)
+    const unlisten = bridge?.onNoticePressed(({ sessionId, take, task }) => {
+      if (sessionId !== "" || task !== undefined) open(sessionId, take, task)
+    })
     // One was pressed: see service-worker.ts.
     const hear = ({ data }: MessageEvent<{ open?: string; take?: string; task?: string } | null>) => {
       if (typeof data?.open === "string") open(data.open, data.take, data.task)
     }
     const { serviceWorker } = window.navigator
     serviceWorker?.addEventListener("message", hear)
-    return () => serviceWorker?.removeEventListener("message", hear)
+    return () => {
+      unlisten?.()
+      serviceWorker?.removeEventListener("message", hear)
+    }
   }, [places, navigator, pageHere])
   useEffect(() => {
     const clear = () => void clearShown().catch(() => {})

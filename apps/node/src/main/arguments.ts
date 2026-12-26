@@ -45,6 +45,7 @@ const COMMANDS = {
   agents: [],
   alone: [],
   replace: [],
+  notice: [],
 } satisfies Record<string, Option[]>;
 type Name = keyof typeof COMMANDS;
 /** The others take no words, only options. */
@@ -56,6 +57,7 @@ const WITH_WORDS: string[] = [
   "agents",
   "alone",
   "replace",
+  "notice",
 ] satisfies Name[];
 const SHORT: Record<string, Name> = { "--version": "version", "-v": "version", "--help": "help", "-h": "help" };
 

@@ -14,6 +14,7 @@ import { join, resolve } from "node:path";
 import { buildMacIcon } from "./build-mac-icon";
 import { buildDisplays } from "./build-displays";
 import { buildMacApps } from "./build-mac-apps";
+import { buildNotices } from "./build-notices";
 import { buildHolders } from "./build-holder";
 import { buildScreenRelay } from "./build-screen-relay";
 import { buildWindowKeys } from "./build-window-keys";
@@ -85,6 +86,7 @@ if (!isMac && isWhole) await buildWindowKeys(join(dist, `window-keys${end}`), ki
 
 const identity = process.env.VEYNODE_SIGN_IDENTITY;
 if (isMac) await buildHolders(join(dist, "holder"), identity);
+if (isMac) await buildNotices(join(dist, "holder/notices"), identity);
 // Of the window: see build-window.ts.
 if (isMac) await buildMacIcon(join(dist, "icon.icns"), dist);
 if (isMac) await buildDisplays(join(dist, "displays"), identity);

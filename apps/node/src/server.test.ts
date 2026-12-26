@@ -41,6 +41,7 @@ import { WebPages } from "./bench/web/pages";
 import { TerminalClient } from "./bench/terminal-client";
 import { McpConfigStore } from "./mcp/config";
 import { serve } from "./server";
+import { SystemNotices } from "./server/system-notices";
 import { Devices } from "./server/devices";
 import { AccountStore } from "./store/account-store";
 import { ConfigStore } from "./store/config";
@@ -1165,21 +1166,26 @@ test("that a chat is done which another agent began is told only once the person
   const file = join(home, "data", "sessions", sessionId, "session.json");
   const { session } = JSON.parse(readFileSync(file, "utf8"));
   await restartWith(sessionId, { session: { ...session, startedBy: "lead" } });
-  const { ask, entry, heard } = await browser();
-  await ask("notices/set", { done: true });
+  // The window has asked for it, and is closed since.
+  const window = await browser();
+  await window.ask("notices/set", { done: true });
+  await restartWith(sessionId, {});
+  const notify = spyOn(SystemNotices.prototype, "show").mockResolvedValue();
+  const { ask, entry } = await browser();
   await ask("session/open", { sessionId, after: 0 });
   const told = async (words: string, turns: number) => {
     await ask("session/prompt", { sessionId, prompt: text(words) });
     await entry("turn_end", turns);
     jest.advanceTimersByTime(3000);
     await ask("session/open", { sessionId, after: 0 });
-    return heard.filter((m) => "event" in m && m.event === "notice").length;
+    return notify.mock.calls.length;
   };
   jest.useFakeTimers();
   try {
     expect(await told(letter("two"), 1)).toBe(0);
     expect(await told("three", 2)).toBe(1);
   } finally {
+    notify.mockRestore();
     jest.useRealTimers();
   }
 });

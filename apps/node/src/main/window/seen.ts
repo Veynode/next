@@ -1,4 +1,4 @@
-import type { ScreenBox, WebAllow, WebLoginAnswer, WindowSaid } from "@veynode/protocol";
+import type { Notice, ScreenBox, WebAllow, WebLoginAnswer, WindowSaid } from "@veynode/protocol";
 import {
   app,
   BrowserWindow,
@@ -56,6 +56,15 @@ function showWindow(opened: BrowserWindow): void {
 function showAfterShot(opened: BrowserWindow): void {
   if (process.platform !== "win32") return showWindow(opened);
   if (!opened.isVisible()) opened.showInactive();
+}
+
+/** A notification was pressed whose chat the app has not opened yet. */
+let pressed: Notice | undefined;
+
+/** Has the app open the chat of a notification, now or once there is a window. */
+export function openNotice(notice: Notice): void {
+  pressed = notice;
+  window?.webContents.send("notice");
 }
 
 /** The picture that is on its way into the window. */
@@ -297,6 +306,12 @@ ipcMain.handle("land", async ({ senderFrame }, shot: string, to: ScreenBox | und
   const at = window.getContentBounds();
   const zoom = window.webContents.getZoomFactor();
   await landing.land({ x: at.x + x * zoom, y: at.y + y * zoom, width: width * zoom, height: height * zoom });
+});
+ipcMain.handle("notice-pressed", ({ senderFrame }) => {
+  if (!window || senderFrame !== window.webContents.mainFrame) return undefined;
+  const notice = pressed;
+  pressed = undefined;
+  return notice;
 });
 ipcMain.on("theme", ({ senderFrame }, theme: "system" | "light" | "dark") => {
   if (window !== undefined && senderFrame === window.webContents.mainFrame) nativeTheme.themeSource = theme;

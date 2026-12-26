@@ -88,6 +88,9 @@ async function answer({ name, words, options }: Command): Promise<string | undef
       const here = findHere();
       return await (await import("./main/commands")).desktop(here, () => run(here, false));
     }
+    // The system starts it when a notification was pressed.
+    case "notice":
+      return void (await (await import("./main/commands")).openNotice(findHere(), words[0] ?? ""));
     // Seven that are not for a person. What the system starts, or `vn start` where that cannot:
     case "run": {
       const here = findHere();

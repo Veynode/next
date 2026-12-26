@@ -1,10 +1,12 @@
+import type { Notice } from "@veynode/protocol";
 import { app } from "electron";
 
 import { version } from "../../../package.json";
 import { browsing, forget } from "./browsing";
 import { bringSignIns, keepSignIns } from "./kept";
 import { Pipe } from "./pipe";
-import { closeWindow, isOpen, openWindow, sayInWindow, setMenu } from "./seen";
+import { notify } from "./notices";
+import { closeWindow, isOpen, openNotice, openWindow, sayInWindow, setMenu } from "./seen";
 import { forgetSites, signOut, sites } from "./sites";
 import { Unseen } from "./unseen";
 
@@ -54,8 +56,15 @@ const pipe: Pipe = new Pipe(
       return void (await keepSignIns());
     }
     if (method === "Veynode.openWindow") {
-      const { url } = params as { url: string };
+      const { url, notice } = params as { url: string; notice?: Notice };
+      if (notice) openNotice(notice);
       return void (await openWindow(url, (method, params) => pipe.tell(method, params)));
+    }
+    if (method === "Veynode.notify") {
+      return void (await notify((params as { notice: Notice }).notice, (notice) => {
+        openNotice(notice);
+        pipe.tell("Veynode.windowWanted", {});
+      }));
     }
     if (method === "Veynode.say") return void (await sayInWindow(params as Parameters<typeof sayInWindow>[0]));
     return await unseen.answer(command);

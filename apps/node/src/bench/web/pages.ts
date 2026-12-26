@@ -5,6 +5,7 @@ import {
   isOfSite,
   isSmallWindow,
   LENT,
+  type Notice,
   OWN_ENGINE,
   PAGE_RESTS_MS,
   phoneAgent,
@@ -139,6 +140,8 @@ type Tab = {
 const USED_MS = 30_000;
 /** A browser without a page is ended after this. */
 const IDLE_MS = 30_000;
+/** After a notification it stays for longer: only while it runs does a press lead to the chat. */
+const NOTICE_MS = 60 * 60_000;
 /** An agent waits so long for the page of a tab, also when its browser has to start. */
 const PLACE_MS = 25_000;
 /** A browser has the size of a page wrong some 20 ms after a key, and later when it is busy. */
@@ -218,6 +221,8 @@ export class WebPages {
   /** Linux did not let its own browser start. */
   #isBlocked = false;
   #hasWindow = false;
+  /** When it last showed a notification. */
+  #notifiedAt = -Infinity;
   /** The window has come, or gone. */
   onWindow: (() => void) | undefined;
   /** Of its own browser, as long as that runs. */
@@ -831,20 +836,32 @@ export class WebPages {
     return this.#hasWindow ? this.#ownPid : undefined;
   }
 
-  /** Opens the window with the web app, or brings it to the front. */
-  async openWindow(): Promise<void> {
+  /** Opens the window with the web app, or brings it to the front. `notice`: the notification whose chat it is to show. */
+  async openWindow(notice?: Notice): Promise<void> {
     if (!hasDesktop())
       throw new Error("Veynode was started without a desktop. In a terminal on the desktop, run: vn restart");
     await this.install();
     const { process } = await this.#browser(OWN_ENGINE);
     this.#setWindow(true);
     this.#keep(OWN_ENGINE);
-    await process.send("Veynode.openWindow", { url: this.#options.page });
+    await process.send("Veynode.openWindow", { url: this.#options.page, notice });
   }
 
   /** Tells the web app in the window, if there is one. With `front` the window comes to the front first. */
   async tellWindow(said: WindowSaid, front: boolean): Promise<void> {
     if (this.#hasWindow) await (await this.#browsers.get(OWN_ENGINE))?.process.send("Veynode.say", { said, front });
+  }
+
+  /**
+   * Shows a notification where the system needs no program of its own for that (server/system-notices.ts), also while the
+   * window is closed. Not where its browser is not installed: nothing is got for this.
+   */
+  async notify(notice: Notice): Promise<void> {
+    if (!hasDesktop() || !this.#own.told.isInstalled) return;
+    const { process } = await this.#browser(OWN_ENGINE);
+    this.#notifiedAt = Date.now();
+    this.#rest(OWN_ENGINE);
+    await process.send("Veynode.notify", { notice });
   }
 
   #setWindow(isOpen: boolean): void {
@@ -1296,9 +1313,10 @@ export class WebPages {
     if (isYours(id)) return;
     const isBusy = [...this.#pages.values()].some(({ page }) => page.browser.id === id);
     if (isBusy || (id === OWN_ENGINE && this.#hasWindow)) return;
+    const pressable = id === OWN_ENGINE ? this.#notifiedAt + NOTICE_MS - Date.now() : 0;
     this.#idle.set(
       id,
-      setTimeout(() => void this.#endBrowser(id), IDLE_MS),
+      setTimeout(() => void this.#endBrowser(id), Math.max(IDLE_MS, pressable)),
     );
   }
 

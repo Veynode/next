@@ -1,4 +1,5 @@
 import type { DesktopPicture } from "./messages";
+import type { Notice } from "./notices";
 
 /**
  * What the window of `vn desktop` gives the web app in it, as `window.veynode`. The app shows web pages in it itself, in
@@ -23,6 +24,8 @@ export type WindowBridge = {
   openDevTools: (page: number) => void;
   /** Hears the events of all pages, and what the person chose in the menu. Returns what ends that. */
   listen: (hear: (said: WindowSaid) => void) => () => void;
+  /** Hears which notification was pressed, also the one that has opened this window. Returns what ends that. */
+  onNoticePressed: (open: (notice: Notice) => void) => () => void;
   /**
    * Where in the page the picture of a `shot` belongs: it flies there. Done when it is there, or if nothing
    * flies. Undefined: it has no place, and fades.

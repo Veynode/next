@@ -148,6 +148,11 @@ export async function runNode(here: Options): Promise<void> {
   /** Whoever starts the window from the Dock has not set it. On Windows there is no program that would. */
   const inFolder = process.env.VEYNODE_HOME === undefined || isWindows ? [] : ["/usr/bin/env", `VEYNODE_HOME=${root}`];
 
+  const noticesApp = process.platform === "darwin" ? placeHolder(join(brought, "notices"), root, "notices") : undefined;
+  const noticeProgram = noticesApp
+    ? { program: noticesApp, command: isInstalled ? [...inFolder, lasting(program), ...words, "notice"] : undefined }
+    : undefined;
+
   const web = new WebPages({
     home,
     own: join(root, "electron"),
@@ -177,6 +182,7 @@ export async function runNode(here: Options): Promise<void> {
     store: new SessionStore(home),
     folderIcons: new FolderIconStore(home),
     pushes: new PushStore(home),
+    noticeProgram,
     scheduled: new ScheduledStore(home),
     mcpServers: new McpConfigStore(home),
     ownPrograms: { git: [process.execPath, join(programs, "git/dist/main.js")] },

@@ -17,6 +17,7 @@ const ONLY: Record<string, string[]> = {
   "build-holder": ["darwin"],
   "build-mac-apps": ["darwin"],
   "build-mac-icon": ["darwin"],
+  "build-notices": ["darwin"],
   "build-permission-guide": ["darwin"],
   "build-screen-relay": ["darwin", "win32"],
   "build-window-keys": ["linux", "win32"],

@@ -1,4 +1,5 @@
 import { askOnPage } from "@veynode/link";
+import type { Notice } from "@veynode/protocol";
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
@@ -84,6 +85,12 @@ export async function desktop(here: Here, run: () => Promise<void>): Promise<str
   if (isForeground) await opened.catch((error: Error) => console.error(error.message));
   else await opened;
   return isForeground ? undefined : "Opened its window";
+}
+
+/** A notification was pressed, whose chat the window is to show: see server/system-notices.ts. */
+export async function openNotice(here: Here, notice: string): Promise<void> {
+  if (!(await find(here))) await startHere(here);
+  await askNode(here)("window/open", { notice: JSON.parse(notice) as Notice });
 }
 
 /** Each answers with what to say. */
@@ -194,6 +201,7 @@ export const COMMANDS = {
     const others = [
       holder,
       join(here.root, "access"),
+      join(here.root, "notices"),
       join(here.root, "claude-agent-sdk"),
       join(here.root, "update"),
     ].filter(existsSync);

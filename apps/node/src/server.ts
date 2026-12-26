@@ -66,6 +66,7 @@ import { SignInTabs } from "./mcp/sign-in-tabs";
 import { isWindows, responsibleProgram, toAllow } from "./programs";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
 import { Notices } from "./server/notices";
+import { type NoticeProgram, SystemNotices } from "./server/system-notices";
 import { isPushService, MOST_PUSHED, pushTo } from "./server/push";
 import { Others } from "./server/others";
 import { RelayLine } from "./server/relay-line";
@@ -95,7 +96,7 @@ type Browser = {
   remote?: { port: number; device: string };
   /** The icons it was told, on another computer. */
   icons?: ToldIcons | undefined;
-  /** It wants to hear of the chats on this connection: see `notices/set`. */
+  /** The window of another computer wants to hear of the chats on this connection: see `notices/set`. */
   notices?: { done: boolean } | undefined;
   /** See `notices/attend`. */
   attendedAt?: number | undefined;
@@ -133,6 +134,8 @@ export type ServerOptions = {
   store: SessionStore;
   folderIcons: FolderIconStore;
   pushes: PushStore;
+  /** Only a Mac has it. */
+  noticeProgram?: NoticeProgram | undefined;
   scheduled: ScheduledStore;
   mcpServers: McpConfigStore;
   ownPrograms: OwnPrograms;
@@ -404,6 +407,7 @@ export function serve(options: ServerOptions) {
     },
     (sessionId) => sessions.find(sessionId)?.written,
   );
+  const systemNotices = new SystemNotices(options.noticeProgram, (notice) => options.web.notify(notice));
   // Before the sessions: they may say something as soon as they are read.
   const notices = new Notices({
     pages: () => [...sockets].map(({ data }) => data),
@@ -425,6 +429,9 @@ export function serve(options: ServerOptions) {
       const { notices: wants } = socket.data;
       if (wants && (wants.done || !isDone)) send(socket, { event: "notice", notice });
     }
+    const { window } = pushes;
+    if (window && (window.done || !isDone))
+      systemNotices.show(notice).catch((error: Error) => console.error(`No notification: ${error.message}`));
     const text = JSON.stringify(notice);
     if (Buffer.byteLength(text) > MOST_PUSHED) return;
     for (const browser of pushes.all())
@@ -994,8 +1001,8 @@ export function serve(options: ServerOptions) {
       await pages.link(on);
       return null;
     },
-    "window/open": async () => {
-      await pages.openWindow();
+    "window/open": async ({ notice }) => {
+      await pages.openWindow(notice);
       return null;
     },
     "window/place": ({ on }) => done(pages.place(on)),
@@ -1168,11 +1175,14 @@ export function serve(options: ServerOptions) {
     "notices/set": ({ done, push }, { data }) => {
       if (push && !isPushService(push.endpoint)) throw new Error("Veynode does not know this browser's push service");
       if (push) pushes.set({ push, done, device: data.remote?.device });
-      else data.notices = { done };
+      // Every browser here has a push service. Only the window has none, and hears it also while it is closed.
+      else if (data.remote) data.notices = { done };
+      else pushes.setWindow({ done });
       return null;
     },
     "notices/remove": ({ endpoint }, { data }) => {
       data.notices = undefined;
+      if (endpoint === undefined && !data.remote) pushes.setWindow(undefined);
       if (endpoint !== undefined) pushes.keep(({ push }) => push.endpoint !== endpoint);
       return null;
     },
@@ -1183,6 +1193,8 @@ export function serve(options: ServerOptions) {
       notices.look();
       return null;
     },
+    "notices/allow": async ({ ask }) => ({ let: await (ask ? systemNotices.ask() : systemNotices.status()) }),
+    "notices/show": ({ notice }) => done(systemNotices.show(notice)),
     "scheduled/set": ({ id, task }) => scheduled.set(task, id),
     "scheduled/remove": ({ id }) => {
       scheduled.remove(id);

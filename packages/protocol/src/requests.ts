@@ -138,6 +138,14 @@ export const settings = z.object({
 
 const base64url = (bytes: number) =>
   z.string().regex(new RegExp(`^[\\w-]{${Math.ceil((bytes * 4) / 3)}}$`), "This is not a key");
+/** `Notice` */
+const notice = z.object({
+  sessionId: z.string(),
+  title: z.string(),
+  body: z.string(),
+  task: z.string().optional(),
+  take: z.string().optional(),
+});
 const endpoint = z.url({ protocol: /^https$/ }).max(2000);
 const pushAddress = z.object({
   endpoint,
@@ -501,8 +509,8 @@ const requestSchemas = {
   "web/sign_out": z.object({ site: z.string().min(1).max(300) }),
   /** Connects with the person's own browser, which asks them there, or ends that. For the one chosen in the settings. */
   "web/link": z.object({ on: z.boolean() }),
-  /** Opens the window of `vn desktop`. */
-  "window/open": z.object({}),
+  /** Opens the window of `vn desktop`. `notice`: a notification was pressed, whose chat it is to show. */
+  "window/open": z.object({ notice: notice.optional() }),
   /** Puts Veynode with the apps of the person at this computer, or takes it away there: only when they want it. */
   "window/place": z.object({ on: z.boolean() }),
   /** So many bytes more are dealt with. The node sends only a little ahead of this. */
@@ -733,6 +741,13 @@ const requestSchemas = {
    * it there. Said again and again, as they may just walk away.
    */
   "notices/attend": z.object({ ago: z.number().min(0).nullable() }),
+  /**
+   * Whether the system of this computer lets Veynode show notifications, for its window. With `ask` the person is asked,
+   * if they were not yet, and the answer may take as long as theirs.
+   */
+  "notices/allow": z.object({ ask: z.boolean() }),
+  /** Shows one there: the window has heard it from another computer. */
+  "notices/show": z.object({ notice }),
   /** A task that an agent does at set times. Without `id` it is a new one. Answers with its id. */
   "scheduled/set": z.object({ id: z.string().optional(), task: scheduledConfig }),
   /** Its runs go with it, but for the chats that the person went on with. */

@@ -3,7 +3,7 @@ import type { AppPage, AppResult, AppView, McpServerInfo, ServerTools, ServerVer
 import type { ComputerUse, ComputerUseStatus, DiskAccess, ScreenAnswer } from "./computer-use";
 import type { Computer } from "./computers";
 import type { Appearance, Config } from "./config";
-import type { Notice } from "./notices";
+import type { Notice, NoticesLet } from "./notices";
 import type { Size } from "./pictures";
 import type { ChosenIcon, Method, PromptContent } from "./requests";
 import type {
@@ -196,6 +196,8 @@ export type Results = {
   "notices/set": null;
   "notices/remove": null;
   "notices/attend": null;
+  "notices/allow": { let: NoticesLet };
+  "notices/show": null;
   "scheduled/set": string;
   "scheduled/remove": null;
   "scheduled/run": null;

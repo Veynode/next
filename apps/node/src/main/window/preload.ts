@@ -1,4 +1,4 @@
-import type { WindowBridge, WindowSaid } from "@veynode/protocol";
+import type { Notice, WindowBridge, WindowSaid } from "@veynode/protocol";
 import { contextBridge, ipcRenderer } from "electron";
 
 const bridge: WindowBridge = {
@@ -10,6 +10,14 @@ const bridge: WindowBridge = {
   partition: "persist:browser",
   send: (page, method, params) => ipcRenderer.invoke("send", page, method, params),
   openDevTools: (page) => ipcRenderer.send("devtools", page),
+  onNoticePressed: (open) => {
+    const take = () =>
+      void ipcRenderer.invoke("notice-pressed").then((notice: Notice | undefined) => notice && open(notice));
+    ipcRenderer.on("notice", take);
+    // One that has opened this window.
+    take();
+    return () => void ipcRenderer.off("notice", take);
+  },
   land: (shot, to) => ipcRenderer.invoke("land", shot, to),
   listen: (hear) => {
     const listener = (_event: unknown, said: WindowSaid) => hear(said);
