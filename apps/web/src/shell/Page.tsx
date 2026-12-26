@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import { LonePage, PageScroll, useMode, usePage } from "@veynode/navigation/react"
 import { ChevronLeft } from "lucide-react"
-import { Button } from "@veynode/ui"
+import { Button, type StickerKind, ToastSticker } from "@veynode/ui"
 
 import { Lost, LostButton } from "./Lost"
 
@@ -117,11 +117,36 @@ export function TitleBar(props: TitleBarProps) {
   )
 }
 
-/** Nothing here: one line, and what there is to do about it, in the middle of what can be seen. */
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+type EmptyProps = {
+  title: string
+  /** What comes of it, or what to do, where the title does not say. */
+  detail?: string | undefined
+  /** What it is about. Without one it is a quiet line: in a list, for a search, or for what is only there for a moment. */
+  sticker?: StickerKind | undefined
+  /** `failed`: something went wrong with it. `gone`: it is away, or not there any more. */
+  state?: "failed" | "gone" | undefined
+  /** It is all there is on a whole page, not in a tab. */
+  main?: boolean
+  children?: ReactNode
+}
+
+/** Nothing here: what it is about, one line, and what there is to do about it, in the middle of what can be seen. */
+export function Empty({ title, detail, sticker, state, main = false, children }: EmptyProps) {
+  const failed = state === "failed"
+  const hasPicture = sticker !== undefined || failed
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4 text-center text-sm text-muted-foreground">
-      <p>{title}</p>
+      {hasPicture && (
+        <div className={`[--ground:var(--background)] ${state === "gone" ? "opacity-50 grayscale" : ""}`}>
+          <ToastSticker sticker={sticker} failed={failed} size={main ? 88 : 56} />
+        </div>
+      )}
+      <div className="flex max-w-sm flex-col gap-1">
+        <p className={hasPicture ? `font-medium text-balance text-foreground ${main ? "text-xl" : "text-base"}` : ""}>
+          {title}
+        </p>
+        {detail && <p className="text-balance">{detail}</p>}
+      </div>
       {children}
     </div>
   )

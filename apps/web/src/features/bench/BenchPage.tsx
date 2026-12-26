@@ -198,7 +198,7 @@ export function BenchPage(fromAbove: FromAbove) {
                     }
                     empty={
                       bench.gone && !pane.front ? (
-                        <Empty title="This tab was closed" />
+                        <Empty title="This tab was closed" sticker="tabs" state="gone" />
                       ) : (
                         <BlankBeside
                           groups={[{ sessionId, offers, apps, hasWeb }]}

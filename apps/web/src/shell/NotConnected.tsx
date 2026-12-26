@@ -81,7 +81,12 @@ export function NotConnected({ place, main = false }: NotConnectedProps) {
       {back && <LostButton onClick={back.act}>{back.label}</LostButton>}
     </Lost>
   ) : (
-    <Empty title={`${title}. ${detail}`}>
+    <Empty
+      title={title}
+      detail={detail}
+      sticker={status === "locked" ? "key" : "laptop"}
+      state={old || status === "locked" ? undefined : "gone"}
+    >
       {back && (
         <Button size="sm" variant="outline" onClick={back.act}>
           {back.label}
@@ -101,7 +106,7 @@ export function NoChat({ main = false }: { main?: boolean }) {
         <HomeButton />
       </Lost>
     ) : (
-      <Empty title={missing} />
+      <Empty title={missing} sticker="newChat" state="gone" />
     )
   return (
     <div className="grid flex-1 place-items-center">

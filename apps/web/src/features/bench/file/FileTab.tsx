@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { inFolder } from "@veynode/protocol"
+import { fileSticker } from "@veynode/ui"
 import { lazy, Suspense, useEffect, useRef } from "react"
 
 import { Empty } from "../../../shell/Page"
@@ -53,7 +54,7 @@ export function FileTab(props: FileProps) {
       />
     )
   const instead = (why: string | undefined) => (
-    <Empty title={[why, limit].filter(Boolean).join(". ")}>
+    <Empty title={why ?? limit ?? ""} detail={why ? limit : undefined} sticker={fileSticker(path)}>
       <div className="flex max-w-full flex-wrap justify-center gap-2">
         <OpenWith {...saving} isMain />
         <SaveFile {...saving} isMain />
@@ -108,6 +109,10 @@ function Gone(file: FileProps) {
 const Nothing = ({ why, error, ...file }: FileProps & { why?: string | undefined; error?: Error | null }) => (
   <>
     <FileBar {...file} />
-    {why === undefined ? <Pending sessionId={file.session.id} error={error} /> : <Empty title={why} />}
+    {why === undefined ? (
+      <Pending sessionId={file.session.id} error={error} />
+    ) : (
+      <Empty title={why} sticker={fileSticker(file.path)} state="failed" />
+    )}
   </>
 )

@@ -307,7 +307,11 @@ export function Desktop({
     return (
       <>
         {bar()}
-        <Empty title={isForbidden ? "macOS does not let Veynode show this screen yet" : error}>
+        <Empty
+          title={isForbidden ? "macOS does not let Veynode show this screen yet" : error}
+          sticker="monitor"
+          state={isForbidden ? undefined : "failed"}
+        >
           {/* Only the person at that computer can give them. */}
           {use && use.missing.length > 0 && <p>On {name}, open Settings, Computer use, and allow what is missing.</p>}
           <Button variant="outline" onClick={tryAgain}>

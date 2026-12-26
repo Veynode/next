@@ -1,6 +1,6 @@
 import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query"
 import type { FileContent } from "@veynode/protocol"
-import { Tabs, TabsList, TabsTrigger } from "@veynode/ui"
+import { fileSticker, Tabs, TabsList, TabsTrigger } from "@veynode/ui"
 import { type ReactNode, useState } from "react"
 
 import { bringParts } from "../../../../data/media"
@@ -65,7 +65,7 @@ export default function WorkbookFile({ sessionId, path, file, instead }: Workboo
       {!sheet.data ? (
         <Pending sessionId={sessionId} />
       ) : sheet.data.rows.length === 0 ? (
-        <Empty title="This sheet is empty" />
+        <Empty title="This sheet is empty" sticker={fileSticker(path)} />
       ) : (
         <SheetTable key={shown.name} sheet={sheet.data} />
       )}

@@ -1,4 +1,5 @@
 import {
+  fileSticker,
   Button,
   CodeLine,
   type Coloured,
@@ -114,7 +115,7 @@ export function TextFile({ text, note, ...file }: TextFileProps) {
       )}
       {note && <p className="flex-none bg-muted px-4 py-2 text-sm text-muted-foreground">{note}</p>}
       {text === "" ? (
-        <Empty title="This file is empty" />
+        <Empty title="This file is empty" sticker={fileSticker(path)} />
       ) : isTable && !showsLines ? (
         <Suspense>
           <CsvTable path={path} text={text} />

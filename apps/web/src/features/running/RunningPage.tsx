@@ -79,14 +79,18 @@ export function RunningPage() {
     const online = places.some(({ view }) => view.status === "online")
     return (
       <Page>
-        {online ? <Empty title="Update Veynode on your computer to see what runs there" /> : <NotConnected main />}
+        {online ? (
+          <Empty title="Update Veynode on your computer to see what runs there" sticker="laptop" main />
+        ) : (
+          <NotConnected main />
+        )}
       </Page>
     )
   }
   return (
     <Page>
       {groups.length === 0 ? (
-        <Empty title="Nothing is running" />
+        <Empty title="Nothing is running" detail="What agents do in the background is here" sticker="hourglass" main />
       ) : (
         <div className="mx-auto w-full max-w-3xl px-4 pt-5 pb-[calc(2rem+var(--stack-inset-bottom,0px))]">
           <Lines lines={linesOf(groups, places.length > 1)} />

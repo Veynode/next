@@ -107,7 +107,7 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
     talk.show()
   }
 
-  if (error !== undefined) return <Empty title={error} />
+  if (error !== undefined) return <Empty title={error} sticker="terminal" state="failed" />
   return (
     <div
       data-slot="shell"

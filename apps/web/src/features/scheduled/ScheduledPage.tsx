@@ -52,7 +52,11 @@ export function ScheduledPage() {
     const online = places.some(({ view }) => view.status === "online")
     return (
       <Page>
-        {online ? <Empty title="Update Veynode on your computer to schedule tasks" /> : <NotConnected main />}
+        {online ? (
+          <Empty title="Update Veynode on your computer to schedule tasks" sticker="calendar" main />
+        ) : (
+          <NotConnected main />
+        )}
       </Page>
     )
   }

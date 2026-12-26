@@ -89,6 +89,7 @@ function Browser({ session, tab, place, isHere }: { session: Session; tab: Tab; 
     return (
       <Instead
         title={view.status === "taken" ? "This page is open on another device now" : (view.why ?? "The page has ended")}
+        isGone={view.status === "ended"}
       >
         <Button variant="outline" onClick={() => setAttempt(attempt + 1)}>
           {view.status === "taken" ? "Show it here" : "Open again"}
@@ -99,10 +100,10 @@ function Browser({ session, tab, place, isHere }: { session: Session; tab: Tab; 
 }
 
 /** In place of the page, in the middle of what the phone leaves free. */
-function Instead(said: { title: string; children?: ReactNode }) {
+function Instead({ isGone, ...said }: { title: string; isGone: boolean; children?: ReactNode }) {
   return (
     <div className="flex flex-1 pb-[var(--stack-inset-bottom,0px)]">
-      <Empty {...said} />
+      <Empty {...said} sticker="globe" state={isGone ? "gone" : undefined} />
     </div>
   )
 }
@@ -362,7 +363,11 @@ function Shown({
                   {isLeaving ? (
                     <Empty title={`Loading ${hostOf(url)}`} />
                   ) : (
-                    <Empty title={problemOf(problem, url, place.isHere ? "this computer" : place.name)}>
+                    <Empty
+                      title={problemOf(problem, url, place.isHere ? "this computer" : place.name)}
+                      sticker="globe"
+                      state="failed"
+                    >
                       <Button variant="outline" onClick={() => page.reload()}>
                         Try again
                       </Button>

@@ -83,7 +83,11 @@ export function TaskPage() {
             <Setup {...one} />
           </div>
         ) : (
-          <Empty title={why?.replace("This chat", "This task") ?? "Connecting"} />
+          <Empty
+            title={why?.replace("This chat", "This task") ?? "Connecting"}
+            sticker={why === undefined ? undefined : "calendar"}
+            state="gone"
+          />
         )}
       </PageScroll>
     </div>

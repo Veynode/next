@@ -28,7 +28,14 @@ export function AppTab({ session, tab }: { session: Session; tab: Extract<BenchT
   // It may have come with its tab from another session, and is here before the node has said what it is.
   const host = app ? apps.host(session.id, app) : apps.running(session.id, tab.appId)
   if (host) return <Running session={session} appId={tab.appId} server={tab.server} app={app} host={host} />
-  if (ready || error) return <Empty title={error ? error.message : "This App is not in the chat any more"} />
+  if (ready || error)
+    return (
+      <Empty
+        title={error ? error.message : "This App is not in the chat any more"}
+        sticker="plug"
+        state={error ? "failed" : "gone"}
+      />
+    )
   return (
     <div className="grid flex-1 place-items-center">
       <Spinner />

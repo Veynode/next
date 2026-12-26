@@ -1,5 +1,5 @@
 import { useMode } from "@veynode/navigation/react"
-import { motion, SidebarContent, SidebarGroup, SidebarMenu, Sticker } from "@veynode/ui"
+import { Button, motion, SidebarContent, SidebarGroup, SidebarMenu, Sticker } from "@veynode/ui"
 import { useAtomValue } from "jotai"
 import { useEffect } from "react"
 
@@ -12,6 +12,7 @@ import { computerUsers } from "../../shell/computer-use"
 import { installOffered } from "../../shell/install"
 import { later } from "../../shell/later"
 import { NavRow } from "../../shell/NavRow"
+import { Empty } from "../../shell/Page"
 import { newsOf } from "../../shell/reach"
 import { hasScheduled, markOf, scheduledOn } from "../../shell/scheduled"
 import { StartVeynode, useNeverStarted } from "../../shell/NotConnected"
@@ -120,6 +121,16 @@ export function ChatsPage() {
           <StartVeynode />
         ) : coming ? (
           <SessionListSkeleton />
+        ) : phone ? (
+          <Empty
+            title={offline ? ((lost && newsOf(lost, true)) ?? "Not connected") : "No chats yet"}
+            detail={offline ? undefined : "Start one here, and go on with it on any computer"}
+            sticker={offline ? "laptop" : "newChat"}
+            state={offline ? "gone" : undefined}
+            main
+          >
+            {!offline && <Button onClick={() => navigator.to("/new")}>New chat</Button>}
+          </Empty>
         ) : (
           <p className="grid flex-1 place-items-center text-sm whitespace-nowrap text-muted-foreground group-data-[collapsible=icon]:hidden">
             {offline ? ((lost && newsOf(lost, true)) ?? "Not connected") : "No chats yet"}

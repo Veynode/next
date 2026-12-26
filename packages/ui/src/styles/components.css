@@ -663,14 +663,15 @@ html[data-pressed] :where(a, button):focus-visible {
   bottom: -2px;
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
+  /* 16px on the sticker of a toast. */
+  width: calc(var(--picture) * 0.4);
+  height: calc(var(--picture) * 0.4);
   border-radius: 50%;
   background: var(--failed);
   /* `--ground`: what it lies on, where that is no toast. */
   box-shadow: 0 0 0 2px var(--ground, var(--popover));
   color: var(--ground, var(--popover));
-  font-size: 11px;
+  font-size: calc(var(--picture) * 0.275);
   font-weight: 700;
   line-height: 1;
 }
