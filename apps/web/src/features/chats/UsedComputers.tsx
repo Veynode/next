@@ -12,7 +12,7 @@ import { useOpenSession } from "../agents/session-link"
 import { isArchived } from "../agents/use-archive"
 
 /**
- * The computers that agents use, under the list. The row of a chat says it itself: here is only what is on no row, such
+ * The computers that agents use, under the list. The row of a chat says it itself, and its composer has what ends it: here is only what is on no row, such
  * as that of a folded folder, for there has to be a way to end it.
  */
 export function UsedComputers() {

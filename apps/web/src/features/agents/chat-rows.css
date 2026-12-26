@@ -34,12 +34,12 @@
   }
 }
 
-/* An agent that uses a computer can be stopped on the row of its chat. */
-[data-chat-row][data-uses] {
+/* An agent that may not use this computer yet: the way to the permission is on the row of its chat. */
+[data-chat-row][data-blocked] {
   > [data-slot="sidebar-menu-sub-button"] {
     padding-right: calc(var(--toggle) + 64px);
   }
-  [data-part="stop"] {
+  [data-part="allow"] {
     position: absolute;
     top: 50%;
     right: calc(var(--toggle) + 4px);
@@ -163,11 +163,11 @@
       }
     }
 
-    &[data-uses] {
+    &[data-blocked] {
       > [data-slot="sidebar-menu-sub-button"] {
         padding-right: calc(var(--toggle) + 100px);
       }
-      [data-part="stop"] {
+      [data-part="allow"] {
         right: calc(var(--toggle) + 14px);
         > * {
           min-width: 76px;

@@ -35,7 +35,7 @@ import { canTake } from "../bench/send-tab"
 import { useSendTab } from "../bench/use-tabs"
 import { FoldedFolders } from "./FoldedFolders"
 import { AnswerButton } from "./AnswerButton"
-import { ComputerUseButton } from "./ComputerUseButton"
+import { AllowComputerUse } from "./AllowComputerUse"
 import { type Folder, keyOf, type Mark, markIn, markOf, underIn } from "./folders"
 import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
 import { byEnd, closedAtom, inOrder, movedTo, nested, orderAtom, reordered, unfoldedAtom } from "./order"
@@ -404,6 +404,8 @@ const SessionRow = memo(function SessionRow(props: {
   // What it does now, nobody knows without the node.
   const mark = online ? markOf(session, open ? session.id : undefined) : undefined
   const asks = phone && mark === "waiting"
+  // Only the person at that computer can give a permission.
+  const isBlocked = uses?.isHere && computerUsers(uses).some((user) => user.isBlocked)
   const [renaming, setRenaming] = useState(false)
   const lift = useLift({ axis: "y", onLift: () => hands.lift(folder), onDrop: (keep) => hands.drop(folder, keep) })
   const icon = useHop(online ? Number(session.status === "waiting") : undefined)
@@ -429,7 +431,7 @@ const SessionRow = memo(function SessionRow(props: {
           {...lift.handle}
           data-chat-row
           data-asks={asks || undefined}
-          data-uses={(uses && !asks) || undefined}
+          data-blocked={(isBlocked && !asks) || undefined}
           data-under={props.isUnder || undefined}
           data-started={props.started > 0 || undefined}
           className={CHAT_ROW}
@@ -498,9 +500,9 @@ const SessionRow = memo(function SessionRow(props: {
           <AnswerButton session={session} to={linkTo(session.id)} />
         </span>
       )}
-      {uses && !asks && (
-        <span data-part="stop" onPointerDown={(press) => press.stopPropagation()}>
-          <ComputerUseButton place={uses} sessionId={session.id} />
+      {isBlocked && !asks && (
+        <span data-part="allow" onPointerDown={(press) => press.stopPropagation()}>
+          <AllowComputerUse />
         </span>
       )}
       {props.started > 0 && (
