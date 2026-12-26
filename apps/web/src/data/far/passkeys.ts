@@ -1,15 +1,18 @@
 import { PASSKEY_INPUT } from "@veynode/link"
-import type { SignedInAs } from "@veynode/protocol"
+import { GATEWAY, type SignedInAs } from "@veynode/protocol"
 
 import { account } from "./account"
 import { kept } from "./kept"
+
+/** Those of app.veynode.com are of the domain over it, so that who made one at veynode.com/next still has it. */
+const RP = location.origin === GATEWAY ? "veynode.com" : location.hostname
 
 /**
  * A passkey is asked for a secret (WebAuthn's PRF), which is the same each time and which nobody else can get, the
  * gateway neither. That opens the account's root key. So there is no challenge that a server would have to check: an
  * answer which somebody repeats, or makes up, opens nothing.
  */
-const ASKED = { challenge: crypto.getRandomValues(new Uint8Array(32)), rpId: location.hostname }
+const ASKED = { challenge: crypto.getRandomValues(new Uint8Array(32)), rpId: RP }
 const SECRET = { prf: { eval: { first: PASSKEY_INPUT } } }
 
 /** It belongs to a name, not to a number such as 127.0.0.1. */

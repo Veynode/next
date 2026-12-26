@@ -37,13 +37,13 @@
 On a Mac or Linux, in a terminal:
 
 ```bash
-curl -fsSL https://veynode.com/next/install.sh | sh
+curl -fsSL https://app.veynode.com/install.sh | sh
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-irm https://veynode.com/next/install.ps1 | iex
+irm https://app.veynode.com/install.ps1 | iex
 ```
 
 That installs Veynode and starts it. Its page opens in your browser; on Linux, open the address that it prints. Over SSH, or on a server without a desktop, it shows a page to open on any device instead, which puts the computer into your account. When it asks you something, it waits for you: type `y` and press Enter.
@@ -58,8 +58,8 @@ Paste this into Claude Code, Codex or any other agent with a shell:
 
 ```text
 Install Veynode on this computer: https://github.com/Veynode/veynode
-1. Run `curl -fsSL https://veynode.com/next/install.sh | sh`
-   On Windows, in PowerShell: `irm https://veynode.com/next/install.ps1 | iex`
+1. Run `curl -fsSL https://app.veynode.com/install.sh | sh`
+   On Windows, in PowerShell: `irm https://app.veynode.com/install.ps1 | iex`
    It starts Veynode too, which goes on in the background.
 2. If `vn` is not found after that, use `~/.local/bin/vn`.
 3. Check with `vn status --json` that "running" is true. If not, read `vn logs`.
@@ -165,7 +165,7 @@ More agents come from the public registry of [ACP](https://agentclientprotocol.c
 
 ## From anywhere, and with more computers
 
-Make an account at [veynode.com/next](https://veynode.com/next). It shows a line to paste on each of your computers, which installs Veynode there if need be and puts the computer into your account. By hand that is
+Make an account at [app.veynode.com](https://app.veynode.com). It shows a line to paste on each of your computers, which installs Veynode there if need be and puts the computer into your account. By hand that is
 
 ```bash
 vn login vn_…   # with a login code from the web app

@@ -18,9 +18,11 @@ const CHECKS = [
   "bun scripts/check-files.ts",
   "knip --no-progress",
   "bun run test --only-failures",
-  // Writes every page without a window. The second is the one for veynode.com/next/, with its policy.
+  // Writes every page without a window. The second is the one for app.veynode.com, with its policy, the third that for
+  // the address before.
   "bun run --cwd apps/web build --logLevel error --bypass-lock",
   "bun run --cwd apps/web build:hosted --logLevel error --bypass-lock",
+  "bun run --cwd apps/web build:next --logLevel error --bypass-lock",
   "bun run --cwd apps/website build --logLevel error",
 ];
 

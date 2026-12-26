@@ -99,7 +99,7 @@ export function LocalhostOnPhone() {
         <div>
           <ol>
             <li>
-              Put the computer into your account at <a href={APP}>veynode.com/next</a>.{" "}
+              Put the computer into your account at <a href={APP}>app.veynode.com</a>.{" "}
               <a href="/install">Step by step</a>. For web pages it needs Chrome, Edge, Brave or Chromium there.
             </li>
             <li>On the phone, open the same address and the chat with your agent.</li>

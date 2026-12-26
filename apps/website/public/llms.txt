@@ -17,9 +17,9 @@
 
 On a Mac or Linux. It installs Veynode and starts it:
 
-    curl -fsSL https://veynode.com/next/install.sh | sh
+    curl -fsSL https://app.veynode.com/install.sh | sh
 
-On Windows, in PowerShell: `irm https://veynode.com/next/install.ps1 | iex`
+On Windows, in PowerShell: `irm https://app.veynode.com/install.ps1 | iex`
 
 With npm: `npm i -g @veynode/cli && vn`
 
@@ -28,7 +28,7 @@ Step by step, for people who have never used a terminal: https://veynode.com/ins
 ## Links
 
 - [Website](https://veynode.com/)
-- [The app](https://veynode.com/next/)
+- [The app](https://app.veynode.com/)
 - [Compared with Orca and T3 Code, with sources, and when to take which](https://veynode.com/compare)
 - [Installing the web app on iPhone, iPad, Android, Mac, Windows and Linux, 120 frames a second on iPhone, and what it takes of a computer](https://veynode.com/web-app)
 - [MCP Apps: what they are and how to add one](https://veynode.com/mcp-apps)

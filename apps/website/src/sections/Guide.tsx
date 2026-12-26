@@ -84,7 +84,7 @@ const Windows = () => (
     </Help>
     <Help asks="What does the line do?">
       <p>
-        It reads <a href="https://veynode.com/next/install.ps1">a script from veynode.com</a> and runs it. The script
+        It reads <a href="https://app.veynode.com/install.ps1">a script from veynode.com</a> and runs it. The script
         gets Veynode from npm, compares its checksum, puts it into the folder <kbd>.veynode</kbd> of your account, and
         lets Windows find the command <kbd>vn</kbd>. Paste the line again to update.
       </p>

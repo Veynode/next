@@ -71,7 +71,7 @@ const ChromeWindow = ({ isHere }: { isHere?: boolean }) => (
     <div className="tools">
       <Icon name="reload" />
       <div className="field">
-        <span>veynode.com/next</span>
+        <span>app.veynode.com</span>
         {/* A screen with an arrow into it. */}
         <svg
           className={`ic ${isHere ? "here" : ""}`}
@@ -116,7 +116,7 @@ export const Droid = ({ shows }: { shows: "card" | "question" | "menu" }) => (
     <div className="droid" aria-hidden="true">
       <StatusBar />
       <div className="address">
-        <span>veynode.com/next</span>
+        <span>app.veynode.com</span>
         <Icon name="dots" />
       </div>
       <Page />

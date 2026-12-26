@@ -204,9 +204,15 @@ const MOST_OF_A_LINE = 2000
 /** What Cloudflare says of a file by itself. */
 const REVALIDATE = "public, max-age=0, must-revalidate"
 
+/** `bun run build:hosted`: the same app as on a computer, for app.veynode.com, which only sends files. */
+const isApp = process.env.VEYNODE_HOSTED === "1"
+/** What a gateway of one's own writes into a page as it sends it. And without https a browser gives the page no keys. */
+const MARK = `<meta name="veynode-gateway"><script>if(!isSecureContext)location.protocol="https:"</script>`
+
 /**
- * Writes that policy: for veynode.com/next/ into `_headers`, beside install.sh and install.ps1, which are there too. And else into
- * `gateway-policy`, for a gateway of one's own: it sends the same files as a computer (apps/node/src/server/web.ts).
+ * Writes that policy: for app.veynode.com, and for veynode.com/next/ where that was before, into `_headers`, beside
+ * install.sh and install.ps1, which are there too. And else into `gateway-policy`, for a gateway of one's own: it sends
+ * the same files as a computer (apps/node/src/server/web.ts).
  */
 const policy: Plugin = {
   name: "veynode:policy",
@@ -221,10 +227,16 @@ const policy: Plugin = {
       // Start's own script has the page's route in it, so it is another one in each.
       for (const file of await readdir(out, { recursive: true })) {
         if (!file.endsWith(".html")) continue
-        for (const [, script] of (await readFile(join(out, file), "utf8")).matchAll(/<script\b[^>]*>(.*?)<\/script>/gs))
+        let html = await readFile(join(out, file), "utf8")
+        if (isApp) {
+          html = html.replace("<head>", `<head>${MARK}`)
+          if (!html.includes(MARK)) this.error(`${file} has no <head> to mark`)
+          await writeFile(join(out, file), html)
+        }
+        for (const [, script] of html.matchAll(/<script\b[^>]*>(.*?)<\/script>/gs))
           if (script) scripts.add(`'sha256-${createHash("sha256").update(script).digest("base64")}'`)
       }
-      if (config.base === "/") return await writeFile(join(out, "gateway-policy"), policyOf(scripts))
+      if (config.base === "/" && !isApp) return await writeFile(join(out, "gateway-policy"), policyOf(scripts))
       const line = `  Content-Security-Policy: ${policyOf(scripts)}`
       if (line.length > MOST_OF_A_LINE)
         this.error(
@@ -234,15 +246,17 @@ const policy: Plugin = {
       const others = [
         "X-Content-Type-Options: nosniff",
         "Referrer-Policy: no-referrer",
+        // Search engines are for the website: here is nothing to read before the person signs in.
+        "X-Robots-Tag: noindex",
         "Strict-Transport-Security: max-age=31536000",
         // Else Cloudflare writes the script of its statistics into the pages, where the policy stops it.
         `Cache-Control: ${REVALIDATE}, no-transform`,
       ]
       // Cloudflare compresses nothing that has it, so the scripts and styles go without.
-      const assets = ["/next/assets/*", "  ! Cache-Control", `  Cache-Control: ${REVALIDATE}`]
+      const assets = [`${config.base}assets/*`, "  ! Cache-Control", `  Cache-Control: ${REVALIDATE}`]
       await writeFile(
         join(out, "_headers"),
-        ["/next/*", line, ...others.map((one) => `  ${one}`), ...assets, ""].join("\n"),
+        [`${config.base}*`, line, ...others.map((one) => `  ${one}`), ...assets, ""].join("\n"),
       )
       for (const script of ["install.sh", "install.ps1"]) await copyFile(join("hosted", script), join(out, script))
     },
@@ -305,7 +319,7 @@ export default defineConfig({
     // The node of `bun run dev:node`. It checks which page asks, so the browser's Origin goes through as it is.
     proxy: {
       "/link": { target: `ws://127.0.0.1:${11422 + 100 * nth}`, ws: true },
-      // With `--base /next/`: a gateway, see README.md. One of one's own is not in a folder.
+      // With `--base /next/`: a gateway, see README.md. The one it asks is not in a folder.
       "/next/api": { target: "http://127.0.0.1:11480", ws: true, rewrite: (path) => path.slice("/next".length) },
     },
   },

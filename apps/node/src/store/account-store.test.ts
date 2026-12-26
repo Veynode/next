@@ -29,6 +29,15 @@ test("only the person can read the root key, and where a computer was goes with 
   expect(new AccountStore(home).now()).toBeUndefined();
 });
 
+test("a computer that signed in at the address before asks at the one there is now", () => {
+  const at = (gateway: string) => ({ ...signedIn("mac"), gateway });
+  writeFileSync(join(home, "account.json"), JSON.stringify({ signedIn: at("https://veynode.com/next") }));
+  expect(new AccountStore(home).now()?.gateway).toBe("https://app.veynode.com");
+  const store = new AccountStore(home);
+  store.set(at("https://own.example.com"));
+  expect(store.now()?.gateway).toBe("https://own.example.com");
+});
+
 test("what an older version was signed in to counts as signed out", () => {
   writeFileSync(join(home, "account.json"), JSON.stringify({ service: "https://veynode.com", token: "t" }));
   expect(new AccountStore(home).now()).toBeUndefined();

@@ -1,7 +1,7 @@
 /** As the app itself says it: README.md and apps/web/src/shell/InstallSteps.tsx. */
 export const NPM_LINE = "npm i -g @veynode/cli && vn";
-export const SHELL_LINE = "curl -fsSL https://veynode.com/next/install.sh | sh";
-export const POWERSHELL_LINE = "irm https://veynode.com/next/install.ps1 | iex";
+export const SHELL_LINE = "curl -fsSL https://app.veynode.com/install.sh | sh";
+export const POWERSHELL_LINE = "irm https://app.veynode.com/install.ps1 | iex";
 
 export function Command({ text, className = "" }: { text: string; className?: string }) {
   return (

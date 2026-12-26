@@ -222,7 +222,7 @@ export function Privacy() {
       <h2>This website</h2>
       <p>
         veynode.com counts visits with Cloudflare Web Analytics: which page, from which site, with what kind of browser,
-        and how fast it was. It sets no cookies. The app at veynode.com/next does not let that script run.
+        and how fast it was. It sets no cookies. The app at app.veynode.com does not let that script run.
       </p>
 
       <h2>If this changes</h2>

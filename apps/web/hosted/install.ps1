@@ -1,6 +1,6 @@
 # Installs Veynode on Windows where there is no npm, in PowerShell:
 #
-#   irm https://veynode.com/next/install.ps1 | iex
+#   irm https://app.veynode.com/install.ps1 | iex
 #
 # It is the same program as `npm install -g @veynode/cli`, taken from npm's registry and checked against what npm says of
 # @veynode/cli, and against the SHA-256 that this names for what it runs on. It goes to ~\.veynode\program\<version>. The folder `current` beside that leads to it,

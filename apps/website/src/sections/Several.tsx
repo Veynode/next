@@ -68,7 +68,7 @@ export function Several() {
         <div>
           <ol>
             <li>
-              Make an account at <a href={APP}>veynode.com/next</a>. It is free, for any number of computers.
+              Make an account at <a href={APP}>app.veynode.com</a>. It is free, for any number of computers.
             </li>
             <li>
               It shows a line. Paste it into a terminal on the first computer, or into PowerShell on Windows.{" "}

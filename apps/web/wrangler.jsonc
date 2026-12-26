@@ -1,13 +1,23 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // veynode.com/next/: the web app, for a person who is not at their computer, and what is in `hosted`.
-  "name": "veynode-next",
+  // app.veynode.com: the web app, for a person who is not at their computer, and what is in `hosted`.
+  "name": "veynode-app",
   "compatibility_date": "2026-12-01",
-  // Beside the website's veynode.com/*: the more specific route wins. The first is the address without its slash.
-  "routes": [
-    { "pattern": "veynode.com/next", "zone_name": "veynode.com" },
-    { "pattern": "veynode.com/next/*", "zone_name": "veynode.com" },
-  ],
+  // Its /api/* is a route of apps/relay-cf, which comes before a custom domain.
+  "routes": [{ "pattern": "app.veynode.com", "custom_domain": true }],
   "workers_dev": false,
-  "assets": { "directory": "dist/next/client", "base_path": "/next", "not_found_handling": "404-page" },
+  "assets": { "directory": "dist/app/client", "not_found_handling": "404-page" },
+  "env": {
+    // veynode.com/next/: where that was before. It goes on for the browsers that are signed in there, for the links in the
+    // mails and for the install lines that are around.
+    "next": {
+      "name": "veynode-next",
+      // Beside the website's veynode.com/*: the more specific route wins. The first is the address without its slash.
+      "routes": [
+        { "pattern": "veynode.com/next", "zone_name": "veynode.com" },
+        { "pattern": "veynode.com/next/*", "zone_name": "veynode.com" },
+      ],
+      "assets": { "directory": "dist/next/client", "base_path": "/next", "not_found_handling": "404-page" },
+    },
+  },
 }

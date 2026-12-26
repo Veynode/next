@@ -1,6 +1,6 @@
 import { atom, getDefaultStore } from "jotai"
 
-import { HOSTED } from "../data/hosted"
+import { HOSTED, MOVED_TO } from "../data/hosted"
 import { windowBridge } from "../data/web"
 import { orElse, savedAtom } from "./use-saved"
 
@@ -42,11 +42,11 @@ export function wayOf(browser: Browser, isHosted: boolean): InstallWay | undefin
   return isHosted && /\bMacintosh;.*\bSafari\//.test(userAgent) ? "mac-safari" : undefined
 }
 
-/** The same for the browser this is, and nothing where the page is an app already. */
+/** The same for the browser this is. Nothing where the page is an app already, or where Veynode is not any more. */
 export function installWay(): InstallWay | undefined {
   const isApp =
     windowBridge() !== undefined ||
     (navigator as { standalone?: boolean }).standalone === true ||
     matchMedia("(display-mode: standalone)").matches
-  return isApp || !isSecureContext ? undefined : wayOf(navigator, HOSTED)
+  return isApp || MOVED_TO || !isSecureContext ? undefined : wayOf(navigator, HOSTED)
 }

@@ -1,5 +1,5 @@
 import { readControlled, readLogin, writeControlled } from "@veynode/link";
-import { type ComputerLook, GATEWAY, readLook } from "@veynode/protocol";
+import { type ComputerLook, currentGateway, GATEWAY, readLook } from "@veynode/protocol";
 
 import { type Options, Usage } from "./arguments";
 import type { AskNode } from "./ask-node";
@@ -35,7 +35,7 @@ export function readWish(words: string[], options: Options, usual: string, env =
     throw new Usage(`${FULL}. Make one with "Only to be controlled" switched on, or leave --host-only out`);
   // A line without a gateway is from veynode.com, also on a computer that has one of its own.
   const named = login && !env.VEYNODE_ACCOUNT_URL ? (login.gateway ?? GATEWAY) : login?.gateway;
-  const gateway = server === undefined ? (named ?? usual) : addressOf(server);
+  const gateway = currentGateway(server === undefined ? (named ?? usual) : addressOf(server));
   const code = full ? `${full.code}.${full.secret}` : login && writeControlled({ ...login, gateway: undefined });
   const look = readLook(text ?? "");
   return {

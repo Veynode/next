@@ -25,7 +25,7 @@ const ENTRIES = ["README.md", "package.json", "src", "tsconfig.json"];
 /** What one workspace has besides. Adding a line here is a decision: say in the change why it ships. */
 const MORE: Record<string, string[]> = {
   // `public`: the icons and the manifest of the installed app, which have to keep their names.
-  // `hosted`: what veynode.com/next/ has, by the Worker of `wrangler.jsonc`.
+  // `hosted`: what app.veynode.com has too, by the Worker of `wrangler.jsonc`.
   "apps/web": ["vite.config.ts", "public", "hosted", "wrangler.jsonc"],
   "apps/git": ["vite.config.ts"],
   // `public`: what has an address of its own. `demo`: how the app is built that runs in the page.

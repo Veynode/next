@@ -1,5 +1,5 @@
 import { readGateway } from "@veynode/link";
-import { GATEWAY } from "@veynode/protocol";
+import { currentGateway, GATEWAY } from "@veynode/protocol";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -32,7 +32,9 @@ export function gatewayWords({ url, port }: Settings): string {
 
 /** Where the account is for whoever says nothing else. */
 export function usualGateway(home: string, env = process.env): string {
-  return env.VEYNODE_ACCOUNT_URL ? readGateway(env.VEYNODE_ACCOUNT_URL) : (ownGateway(home)?.url ?? GATEWAY);
+  return env.VEYNODE_ACCOUNT_URL
+    ? currentGateway(readGateway(env.VEYNODE_ACCOUNT_URL))
+    : (ownGateway(home)?.url ?? GATEWAY);
 }
 
 /**

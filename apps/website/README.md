@@ -27,7 +27,8 @@ Cloudflare takes the most exact route, and `veynode.com` has several Workers:
 
 | Address | Worker |
 | --- | --- |
-| `veynode.com/next*` | the app and its gateway, `apps/web` and `apps/relay-cf` |
+| `app.veynode.com` | the app and its gateway, `apps/web` and `apps/relay-cf` |
+| `veynode.com/next*` | the same two, at the address before |
 | `veynode.com/app*`, `/api/*`, `/mesh/*`, `/ws/*` | the gateway of the Veynode before this one |
 | `veynode.com/plugins*`, `/releases/*`, `/install.*` | the website before this one, at old.veynode.com: programs that are installed ask there for updates |
 | `www.veynode.com/*`, `old.veynode.com/*`, `veynode.com/download*`, `/enterprise*`, `/infrastructure*`, `/engineering*` | `veynode-hosts`, beside the website before (`src/hosts.ts` there): `www` and earlier addresses go to the page there is now, and the pages of old stay out of search engines |

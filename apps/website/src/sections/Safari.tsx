@@ -153,7 +153,7 @@ export function Safari({ still }: { still?: number }) {
             <img src="/icon-192.png" alt="" />
             <div>
               <b>Veynode</b>
-              <small>https://veynode.com/next/</small>
+              <small>https://app.veynode.com/</small>
             </div>
           </div>
           <div className="as">

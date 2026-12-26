@@ -4,7 +4,12 @@
  */
 
 /** The gateway for whoever has none of their own. */
-export const GATEWAY = "https://veynode.com/next";
+export const GATEWAY = "https://app.veynode.com";
+/** Where that was up to 0.2.3. The same one still answers there. */
+export const GATEWAY_BEFORE = "https://veynode.com/next";
+
+/** For a computer, which can ask either: a page asks only where it is from. */
+export const currentGateway = (gateway: string): string => (gateway === GATEWAY_BEFORE ? GATEWAY : gateway);
 
 /** Where the relay is, under the address of the gateway. */
 export const RELAY = "/api/relay";

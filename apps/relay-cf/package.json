@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The Cloudflare Worker that is the gateway at veynode.com/next.",
+  "description": "The Cloudflare Worker that is the gateway at app.veynode.com.",
   "dependencies": {
     "@veynode/protocol": "workspace:*",
     "@veynode/relay": "workspace:*"

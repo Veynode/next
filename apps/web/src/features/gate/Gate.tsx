@@ -5,6 +5,7 @@ import { useAtom, useAtomValue } from "jotai"
 import type { MyAccount } from "@veynode/protocol"
 import { type ReactNode, useState } from "react"
 
+import { MOVED_TO } from "../../data/hosted"
 import { mailedLink } from "../../data/mailed-link"
 import { nodeMutation } from "../../data/queries"
 import { accountQuery, newRecoveryCode, unsavedCode } from "../../shell/account"
@@ -116,6 +117,7 @@ function Account({ children }: { children: (account: MyAccount) => ReactNode }) 
         <AppFirst isOffered={!isNew}>
           <SignIn onDone={() => {}} />
         </AppFirst>
+        {MOVED_TO && !isNew && <Moved to={MOVED_TO} />}
       </Entry>
     )
   return children(account)
@@ -128,6 +130,13 @@ const FirstComputer = ({ email }: { email: string }) => (
     <AddComputer />
     <Leave email={email} />
   </>
+)
+
+/** Whoever has to sign in anyway does it best where Veynode is now. */
+const Moved = ({ to }: { to: string }) => (
+  <Button variant="ghost" size="lg" onClick={() => window.open(to, "_self")}>
+    Veynode is at {new URL(to).host} now
+  </Button>
 )
 
 /** What follows the logo has room of its own over and under it, which the sheet has already. */

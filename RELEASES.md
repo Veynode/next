@@ -93,9 +93,11 @@ Computers update themselves within hours of `latest` (one with a beta follows `n
 
 Then release what was good under a higher number. One that npm has seen is gone, also after `npm unpublish`.
 
-## What is at veynode.com/next/
+## What is at app.veynode.com/
 
-The web app there, `install.sh` beside it, and the gateway under it are no part of a version: they meet programs of every version. A change that needs more than one of them goes out in this order, which the workflow keeps when all are ticked:
+The web app there, `install.sh` beside it, and the gateway under it are no part of a version: they meet programs of every version.
+
+All of it was at veynode.com/next before, up to 0.2.3, and still answers there: the gateway is the same one with the same accounts, for programs that were not updated, and the app goes on for browsers that are signed in there, as nothing they keep comes along to another address. `/next/api` and the install scripts stay for good. The first time app.veynode.com goes out, the gateway goes first, in a run of its own, then the app, and only then a program that asks there, or the website. A change that needs more than one of them goes out in this order, which the workflow keeps when all are ticked:
 
 1. The gateway, and before it its tables (`migrations/`). All programs that are out use it from then on, so what it says only grows. Where it cannot, and signs them out, have the program packed and tried before.
 2. The program, until npm has it. The line that the app shows installs `latest`: so for everybody, also when it is a beta.

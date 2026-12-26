@@ -1,4 +1,5 @@
 import type { SignedIn } from "@veynode/link";
+import { currentGateway } from "@veynode/protocol";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -6,6 +7,8 @@ import { readJson, replaceFile } from "./json-file";
 
 /** `addresses`: where the other computers were last in the local network, by their ids. */
 type Saved = { signedIn: SignedIn; addresses: Record<string, string[]> };
+
+const moved = (signedIn: SignedIn): SignedIn => ({ ...signedIn, gateway: currentGateway(signedIn.gateway) });
 
 /**
  * The account this computer is signed in to, in `account.json`. Whoever has its root key can let any device in, so only
@@ -19,7 +22,7 @@ export class AccountStore {
     this.#file = join(home, "account.json");
     const saved = readJson<Partial<Saved>>(this.#file);
     // An older version kept a token there, which is good for nothing now.
-    if (saved?.signedIn) this.#saved = { signedIn: saved.signedIn, addresses: saved.addresses ?? {} };
+    if (saved?.signedIn) this.#saved = { signedIn: moved(saved.signedIn), addresses: saved.addresses ?? {} };
   }
 
   now(): SignedIn | undefined {
@@ -44,7 +47,7 @@ export class AccountStore {
   }
 
   set(signedIn: SignedIn | undefined): void {
-    if (signedIn) return this.#save({ signedIn, addresses: this.#saved?.addresses ?? {} });
+    if (signedIn) return this.#save({ signedIn: moved(signedIn), addresses: this.#saved?.addresses ?? {} });
     this.#saved = undefined;
     rmSync(this.#file, { force: true });
   }

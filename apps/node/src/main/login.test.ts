@@ -34,7 +34,11 @@ function fake(answers: Record<string, unknown>, typed?: string[]) {
 test("a code is found in the whole line that a page shows, and the gateway in it counts", () => {
   const line = `curl -fsSL ${GATEWAY}/install.sh | sh -s -- ${code} --server ${GATEWAY}`;
   const usual = "https://own.example.com";
-  expect(readWish(["vn", "login", code], {}, usual, {})).toMatchObject({ code, gateway: "https://veynode.com/next" });
+  expect(readWish(["vn", "login", code], {}, usual, {})).toMatchObject({ code, gateway: "https://app.veynode.com" });
+  // A page of the address before says that one. The computer may be in the account by the other already.
+  expect(readWish([`${code} --server https://veynode.com/next`], {}, usual, {}).gateway).toBe(
+    "https://app.veynode.com",
+  );
   expect(readWish([code], {}, usual, { VEYNODE_ACCOUNT_URL: usual }).gateway).toBe(usual);
   expect(readWish([], {}, usual, {}).gateway).toBe(usual);
   expect(readWish([line], {}, usual, {})).toMatchObject({ code, gateway: GATEWAY });

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs Veynode on macOS or Linux where there is no npm:
 #
-#   curl -fsSL https://veynode.com/next/install.sh | sh
+#   curl -fsSL https://app.veynode.com/install.sh | sh
 #
 # It is the same program as `npm install -g @veynode/cli`, taken from npm's registry and checked against what npm says of
 # @veynode/cli, and against the SHA-256 that this names for what it runs on. It goes to ~/.veynode/program/<version>, with a link to it at ~/.local/bin/vn.

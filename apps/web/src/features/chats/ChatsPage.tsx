@@ -19,6 +19,8 @@ import { StartVeynode, useNeverStarted } from "../../shell/NotConnected"
 import { SessionListSkeleton } from "../agents/SessionListSkeleton"
 import { Computers } from "../bench/Computers"
 import { GlobalRow } from "../bench/GlobalRow"
+import { MOVED_TO } from "../../data/hosted"
+import { movedSeen } from "./moved-seen"
 import { phoneOffered } from "./phone-offered"
 import "./chats.css"
 
@@ -35,6 +37,7 @@ const RunningRow = later(async () => (await import("./RunningRow")).RunningRow, 
 
 const InstallNotice = later(async () => (await import("./InstallNotice")).InstallNotice, null)
 const LostNotice = later(async () => (await import("./LostNotice")).LostNotice, null)
+const MovedNotice = later(async () => (await import("./MovedNotice")).MovedNotice, null)
 const PhoneNotice = later(async () => (await import("./PhoneNotice")).PhoneNotice, null)
 const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNotice, null)
 
@@ -56,6 +59,7 @@ export function ChatsPage() {
   const hasUpdates = pageIsOld || places.some(hasUpdate)
   const wasOffered = useAtomValue(phoneOffered)
   const wasInstallOffered = useAtomValue(installOffered)
+  const isMoved = !useAtomValue(movedSeen) && MOVED_TO !== undefined
   const isUnsaved = useAtomValue(unsavedCode) !== undefined
   // While the computers say what is in it, not after.
   useEffect(() => void getSessionList().catch(() => {}), [])
@@ -140,9 +144,10 @@ export function ChatsPage() {
       {places.some((place) => computerUsers(place).length > 0) && <UsedComputers />}
       {hasUpdates && <UpdateNotice />}
       {/* One card at a time. */}
-      {!hasUpdates && !phone && isUnsaved && status === "online" && <CodeNotice />}
-      {!hasUpdates && !phone && !isUnsaved && !wasOffered && status === "online" && <PhoneNotice />}
-      {!hasUpdates && phone && !wasInstallOffered && !start && status === "online" && <InstallNotice />}
+      {!hasUpdates && isMoved && !start && status === "online" && <MovedNotice isPhone={phone} />}
+      {!hasUpdates && !isMoved && !phone && isUnsaved && status === "online" && <CodeNotice />}
+      {!hasUpdates && !isMoved && !phone && !isUnsaved && !wasOffered && status === "online" && <PhoneNotice />}
+      {!hasUpdates && !isMoved && phone && !wasInstallOffered && !start && status === "online" && <InstallNotice />}
       {/* One that is too old has the notice above. */}
       {lost && sessions.length > 0 && tooOld(lost.view) !== "computer" && <LostNotice place={lost} canTry={phone} />}
       {phone && <nav data-slot="dock">{pages}</nav>}

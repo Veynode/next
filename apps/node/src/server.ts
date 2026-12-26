@@ -1,5 +1,6 @@
 import {
   type AgentInfo,
+  GATEWAY_BEFORE,
   type Bench,
   InvalidRequest,
   engineOf,
@@ -393,7 +394,7 @@ export function serve(options: ServerOptions) {
   const isVeynode = (url: string) => {
     const { port, host } = new URL(url);
     const gateway = options.account.now()?.gateway ?? options.gateway;
-    return [`http://localhost:${server.port}`, ...origins, options.gateway, gateway].some((own) =>
+    return [`http://localhost:${server.port}`, ...origins, options.gateway, gateway, GATEWAY_BEFORE].some((own) =>
       isLocalAddress(own) ? new URL(own).port === port : URL.canParse(own) && new URL(own).host === host,
     );
   };

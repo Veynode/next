@@ -50,7 +50,7 @@ export function RemoteDesktop() {
       <h2>Set it up</h2>
       <ol>
         <li>
-          Make an account at <a href={APP}>veynode.com/next</a>, and paste the line it shows into a terminal on the
+          Make an account at <a href={APP}>app.veynode.com</a>, and paste the line it shows into a terminal on the
           computer. <a href="/install">Step by step, for all three systems</a>.
         </li>
         <li>
@@ -69,7 +69,7 @@ export function RemoteDesktop() {
             </li>
           </ul>
         </li>
-        <li>Open veynode.com/next on the phone, sign in, and press the picture of the computer.</li>
+        <li>Open app.veynode.com on the phone, sign in, and press the picture of the computer.</li>
       </ol>
 
       <h2>With an agent at work</h2>

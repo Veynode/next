@@ -100,7 +100,7 @@ const SIGNED_OUT = [401, "You are signed out"] as const;
 const TOO_OLD = [
   410,
   "This Veynode is too old. In a browser close it, and open it again. On a computer end it with Ctrl+C, install it again " +
-    "the way you did before (npm install -g @veynode/cli, or the script at veynode.com/next), and run vn",
+    "the way you did before (npm install -g @veynode/cli, or the script at app.veynode.com), and run vn",
 ] as const;
 /** What programs and pages up to 0.2.0-beta.3 ask. Once they are signed out they ask no more. */
 const OLD: Record<string, readonly [status: number, error: string]> = {

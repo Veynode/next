@@ -1,5 +1,6 @@
 /**
  * Puts a Worker at veynode.com, once it is built: `bun scripts/deploy.ts relay-cf | web | website`. release.yml runs it.
+ * A second word is one of `env` in its wrangler.jsonc: `bun scripts/deploy.ts web next`.
  *
  * What is there already is left alone, as each deployment of the gateway ends all connections. The version that is live
  * says what is in it by its tag: so also after a rollback, or a deployment by hand, which has none, it is known.
@@ -11,16 +12,24 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { $ } from "bun";
 
-const [place = ""] = process.argv.slice(2);
+const [place = "", environment = ""] = process.argv.slice(2);
 const app = resolve(import.meta.dir, "../apps", place);
 const configFile = join(app, "wrangler.jsonc");
 if (!place || !existsSync(configFile)) throw new Error("Which: relay-cf, web or website?");
 const { GOES_OUT, GITHUB_SHA, GITHUB_RUN_ATTEMPT = "1" } = process.env;
 
-type Config = { assets?: { directory: string }; d1_databases?: { binding: string; migrations_dir?: string }[] };
-const config = Bun.JSONC.parse(await Bun.file(configFile).text()) as Config;
+type Config = {
+  name: string;
+  env?: Record<string, Config>;
+  assets?: { directory: string };
+  d1_databases?: { binding: string; migrations_dir?: string }[];
+};
+const written = Bun.JSONC.parse(await Bun.file(configFile).text()) as Config;
+const config = environment ? written.env?.[environment] : written;
+if (!config) throw new Error(`${place} has no ${environment}`);
+const { name } = config;
 const databases = config.d1_databases ?? [];
-const wrangler = (...words: string[]) => $`bunx wrangler ${words}`.cwd(app);
+const wrangler = (...words: string[]) => $`bunx wrangler ${words} --env=${environment}`.cwd(app);
 
 const packed = mkdtempSync(join(tmpdir(), "veynode-deploy-"));
 let tag: string;
@@ -39,9 +48,9 @@ try {
   rmSync(packed, { recursive: true });
 }
 
-if (GOES_OUT === "false") console.log(`${place} is ${tag}, and stays here`);
+if (GOES_OUT === "false") console.log(`${name} is ${tag}, and stays here`);
 // A run that is repeated may have broken off after the version was live, and before its routes were.
-else if (GITHUB_RUN_ATTEMPT === "1" && (await liveTag()) === tag) console.log(`${place} is live already: ${tag}`);
+else if (GITHUB_RUN_ATTEMPT === "1" && (await liveTag()) === tag) console.log(`${name} is live already: ${tag}`);
 else {
   for (const { binding } of databases) await wrangler("d1", "migrations", "apply", binding, "--remote");
   await wrangler("deploy", "--tag", tag, ...(GITHUB_SHA ? ["--message", GITHUB_SHA] : []));

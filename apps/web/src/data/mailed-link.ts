@@ -1,7 +1,7 @@
 import { type Asking, readAsking, readScanned } from "@veynode/link"
 import { atom, getDefaultStore } from "jotai"
 
-import { BASE, HOSTED } from "./hosted"
+import { BASE, HOSTED, MOVED_TO } from "./hosted"
 
 /**
  * What a link in a mail of the gateway was for. `reset`: its token lets the person choose a new password. `login` is of no
@@ -36,4 +36,6 @@ export function takeLink(): void {
   const isGood = page === "verified" ? !asked.has("error") : token
   getDefaultStore().set(mailedLink, !isGood ? { is: "expired" } : token ? { is: "reset", token } : { is: "verified" })
   history.replaceState(history.state, "", BASE)
+  // The mails lead to the address before, also for who signs up at the one there is now.
+  if (MOVED_TO) location.replace(`${MOVED_TO}/${page}${asked.size > 0 ? `?${asked.toString()}` : ""}`)
 }

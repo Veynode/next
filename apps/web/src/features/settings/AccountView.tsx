@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { type Device, GATEWAY, type MyAccount } from "@veynode/protocol"
+import { currentGateway, type Device, GATEWAY, type MyAccount } from "@veynode/protocol"
 import { Button, DropdownMenuItem, Sticker, dateOf } from "@veynode/ui"
 import { GlobeIcon, KeyRoundIcon, PlusIcon, SmartphoneIcon, UserIcon } from "lucide-react"
 
@@ -16,7 +16,7 @@ export const AccountView = () => (
   <InAccount>{(account) => (account.controlled ? <Controlled {...account} /> : <SignedIn {...account} />)}</InAccount>
 )
 
-const gatewayOf = (gateway: string) => gateway !== GATEWAY && gateway.replace(/^https?:\/\//, "")
+const gatewayOf = (gateway: string) => currentGateway(gateway) !== GATEWAY && gateway.replace(/^https?:\/\//, "")
 
 /** What is left on a computer that is only controlled: the rest needs a device that may use the others. */
 function Controlled({ email, gateway }: MyAccount) {

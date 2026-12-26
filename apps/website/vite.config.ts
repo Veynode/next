@@ -21,8 +21,8 @@ const TYPES: Record<string, string> = {
 const out = process.env.VEYNODE_WEBSITE_OUT ?? "dist/site";
 
 /*
- * What each page may load, and nothing else. The app at veynode.com/next has the same origin, so a script that got in
- * here would reach it.
+ * What each page may load, and nothing else. veynode.com/next, where the app was before, has the same origin, so a script
+ * that got in here would reach who is signed in there.
  */
 const COMMON = ["base-uri 'none'", "form-action 'none'", "frame-ancestors 'self'"];
 const COUNTING = "https://static.cloudflareinsights.com";
@@ -65,7 +65,7 @@ async function policiesOf(out: string, appPolicy: string): Promise<string> {
   const demo = join(out, "demo");
   if (existsSync(join(demo, "start.html")))
     rules.push(
-      // As the app has it at veynode.com/next (apps/web/vite.config.ts).
+      // As the app has it at app.veynode.com (apps/web/vite.config.ts).
       rule(
         "/demo/*",
         [

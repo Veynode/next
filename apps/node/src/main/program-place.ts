@@ -246,8 +246,8 @@ export function commandFor(at: string, why: ByHand["why"], version: string, root
   const old = realpathOr(at);
   if (isIn(old, join(root, "program")))
     return isWindows
-      ? "irm https://veynode.com/next/install.ps1 | iex"
-      : "curl -fsSL https://veynode.com/next/install.sh | sh";
+      ? "irm https://app.veynode.com/install.ps1 | iex"
+      : "curl -fsSL https://app.veynode.com/install.sh | sh";
   if (old.includes(`${sep}.bun${sep}`)) return `bun install -g ${NAME}@${version}`;
   if (old.includes(`${sep}.pnpm${sep}`)) return `pnpm add -g ${NAME}@${version}`;
   return `${why === "permission" && !isWindows ? "sudo " : ""}npm install -g ${NAME}@${version}`;

@@ -1,5 +1,5 @@
 export const ORIGIN = "https://veynode.com";
-export const APP = "https://veynode.com/next/";
+export const APP = "https://app.veynode.com/";
 export const GITHUB = "https://github.com/Veynode/veynode";
 export const X = "https://x.com/veynode";
 export const YOUTUBE = "https://www.youtube.com/@veynode";

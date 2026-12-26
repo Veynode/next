@@ -69,7 +69,7 @@ export function OnPhone() {
         <div>
           <ol>
             <li>
-              On the phone or the computer, make an account at <a href={APP}>veynode.com/next</a>. It is free.
+              On the phone or the computer, make an account at <a href={APP}>app.veynode.com</a>. It is free.
             </li>
             <li>
               It shows a line for your computer. Paste it into a terminal there, or into PowerShell on Windows. It

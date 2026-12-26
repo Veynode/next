@@ -1,6 +1,6 @@
 # @veynode/relay
 
-The gateway: where the devices of an account meet. It has the accounts, the list of each one's devices, and the relay between them. It opens no port and no database itself, so it runs anywhere: `apps/relay-cf` is the one at veynode.com/next, `vn start --gateway` one of your own (`apps/node/src/main/gateway.ts`).
+The gateway: where the devices of an account meet. It has the accounts, the list of each one's devices, and the relay between them. It opens no port and no database itself, so it runs anywhere: `apps/relay-cf` is the one at app.veynode.com, `vn start --gateway` one of your own (`apps/node/src/main/gateway.ts`).
 
 It can read the email address, what the passkeys are called (by default as the browser that adds them), which devices there are, from where they sign in, which of them connect, when, and how much they say. It cannot read the password, the account's root key, the names of the devices, or anything they say to each other. It can keep a device away, but let none in: the root key signs a certificate for each device and the list of those that were removed, and the devices look at both themselves (`packages/crypto`). Who runs a gateway also serves the web app of it, though, and a browser does what that says.
 

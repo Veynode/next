@@ -53,7 +53,7 @@ export function InstallGuide() {
 
         <h3>iPhone and iPad</h3>
         <p>
-          Open <a href={APP}>veynode.com/next</a> in Safari. You need not sign in yet.
+          Open <a href={APP}>app.veynode.com</a> in Safari. You need not sign in yet.
         </p>
         <Steps columns={5}>
           <Step shows={<Still step={0} />}>
@@ -71,7 +71,7 @@ export function InstallGuide() {
 
         <h3>Android</h3>
         <p>
-          Open <a href={APP}>veynode.com/next</a> in Chrome and sign in.
+          Open <a href={APP}>app.veynode.com</a> in Chrome and sign in.
         </p>
         <Steps columns={4}>
           <Step shows={<Droid shows="card" />}>Press Add on the card over the list, and then Install.</Step>
@@ -83,7 +83,7 @@ export function InstallGuide() {
 
         <h3>Mac, with Safari</h3>
         <p>
-          Open <a href={APP}>veynode.com/next</a>. It needs macOS Sonoma 14 or later.
+          Open <a href={APP}>app.veynode.com</a>. It needs macOS Sonoma 14 or later.
         </p>
         <Steps columns={3} isFlat>
           <Step shows={<SafariFile />}>
@@ -95,7 +95,7 @@ export function InstallGuide() {
 
         <h3>Windows, Linux and Mac, with Chrome</h3>
         <p>
-          Open <a href={APP}>veynode.com/next</a> and sign in.
+          Open <a href={APP}>app.veynode.com</a> and sign in.
         </p>
         <Steps columns={2} isFlat>
           <Step shows={<ChromeBar />}>
