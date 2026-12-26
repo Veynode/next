@@ -8,7 +8,8 @@ import { useTabCount } from "./use-tabs"
 
 /**
  * Opens the bench and closes it. It is always at the end of the session's title, after its menu. Where the bench covers
- * the session, the bench has one too. It says how many tabs are there, if there are any.
+ * the session, the bench has one too. It says how many tabs are there, if there are any. It has no ground while the bench
+ * is open: the title lies over the talk, and a grey one would cover the bubbles.
  */
 export function BenchToggle({ sessionId }: { sessionId: string }) {
   const navigator = useAppNavigator()
@@ -21,7 +22,7 @@ export function BenchToggle({ sessionId }: { sessionId: string }) {
   }
   return (
     <Button
-      variant={page ? "secondary" : "ghost"}
+      variant="ghost"
       size="icon"
       className="flex-none"
       aria-label={count > 0 ? `Bench, ${count} ${count === 1 ? "tab" : "tabs"}` : "Bench"}

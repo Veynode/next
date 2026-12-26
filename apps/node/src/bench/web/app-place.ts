@@ -49,6 +49,24 @@ export function placedApp(apps: string, version: string): string | undefined {
   return at && saidBy(at)?.version === version ? at : undefined;
 }
 
+const isTaken = (name: string, folders: string[]) => folders.some((folder) => existsSync(join(folder, `${name}.app`)));
+
+/** Under any other name than that of its file the Finder shows the file's. */
+const show = (app: string, name: string) =>
+  run("plutil", "-replace", "CFBundleDisplayName", "-string", name, join(app, "Contents/Info.plist"));
+
+/**
+ * Calls the app Veynode once the other one of that name is gone. Not while it runs: it starts more programs out of itself.
+ * The Dock keeps it, as it is moved and not made again. `others`: as below.
+ */
+export async function takeName(apps: string, others = "/Applications"): Promise<void> {
+  const [name, second] = NAMES;
+  const at = IS_MAC ? placed(apps) : undefined;
+  if (!at || basename(at) !== `${second}.app` || isTaken(name, [apps, others])) return;
+  await show(at, name);
+  await rename(at, join(apps, `${name}.app`));
+}
+
 /**
  * Puts the app there, in the place of an older one. `from`: the one that was made of Electron. On the disk both are one,
  * as long as nobody changes them. `starter`: what is in it. `others`: where another app may have the name.
@@ -57,8 +75,7 @@ export async function placeApp(
   { from, version, starter, apps }: { from: string; version: string; starter: string; apps: string },
   others = "/Applications",
 ): Promise<void> {
-  const isTaken = (name: string) => [apps, others].some((folder) => existsSync(join(folder, `${name}.app`)));
-  const name = NAMES.find((one) => !isTaken(one)) ?? NAMES[1];
+  const name = NAMES.find((one) => !isTaken(one, [apps, others])) ?? NAMES[1];
   const at = placed(apps) ?? join(apps, `${name}.app`);
   if (existsSync(at) && !saidBy(at)) throw new Error(`${at} is there already, and is something else`);
   mkdirSync(apps, { recursive: true });
@@ -68,9 +85,7 @@ export async function placeApp(
     await run("cp", "-c", "-R", "-p", from, coming);
     cpSync(starter, join(coming, INSIDE), { recursive: true });
     replaceFile(join(coming, INSIDE, "package.json"), JSON.stringify({ name: "Veynode", main: "main.js", version }));
-    // Under any other name than that of its file the Finder shows the file's.
-    const shown = basename(at, ".app");
-    await run("plutil", "-replace", "CFBundleDisplayName", "-string", shown, join(coming, "Contents/Info.plist"));
+    await show(coming, basename(at, ".app"));
     await removeFolder(at);
     await rename(coming, at);
   } finally {

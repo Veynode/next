@@ -8,7 +8,7 @@ import { removeFolder, tidyAway, whole } from "../../store/held";
 import { replaceFile } from "../../store/json-file";
 import { answerOf } from "../../programs";
 import { hasDesktop } from "../displays";
-import { giveIcon, OPENS, placeApp, placed, placedApp, placeEntry, removePlaced, tellApp } from "./app-place";
+import { giveIcon, OPENS, placeApp, placed, placedApp, placeEntry, removePlaced, takeName, tellApp } from "./app-place";
 import { unzip } from "./unzip";
 
 /**
@@ -114,6 +114,7 @@ export class OwnBrowser {
   async placeAnew(opens: string[] | undefined): Promise<void> {
     if (IS_MAC) await this.#renewIcons().catch((error: Error) => console.error(`No new icon: ${error.message}`));
     if (!this.#apps || !opens || !placed(this.#apps)) return;
+    await takeName(this.#apps).catch((error: Error) => console.error(`No new name: ${error.message}`));
     await this.place(opens).catch((error: Error) =>
       console.error(`Veynode could not be put into ${this.#apps}: ${error.message}`),
     );
