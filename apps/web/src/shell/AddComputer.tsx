@@ -168,8 +168,6 @@ function Way({ children, code, around, button = "Copy command", onCopied }: WayP
     <div className="flex flex-col gap-3">
       <p className="px-3 text-muted-foreground [&_b]:font-medium [&_b]:text-foreground">{children}</p>
       <code
-        // It scrolls, so the keys have to reach it.
-        tabIndex={0}
         className="max-h-56 overflow-y-auto overscroll-contain rounded-xl bg-muted p-3 font-mono text-sm wrap-anywhere whitespace-pre-wrap select-all"
         onCopy={(event) => {
           event.preventDefault()

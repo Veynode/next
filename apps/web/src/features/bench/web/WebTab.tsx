@@ -412,14 +412,12 @@ function Shown({
             <Divider
               label="Resize the console"
               upright={false}
-              share={share}
               shareAt={({ clientY }) => {
                 const box = body.current?.getBoundingClientRect()
                 return box && Math.min(0.8, Math.max(0.15, (box.bottom - clientY) / box.height))
               }}
               onDraw={setShare}
               onShare={setShare}
-              onStep={(by) => setShare(Math.min(0.8, Math.max(0.15, share - by * 0.05)))}
               onReset={() => setShare(USUAL_SHARE)}
             />
             <div className="flex min-h-0 flex-none" style={{ height: `${share * 100}%` }}>

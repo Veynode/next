@@ -4,8 +4,6 @@ import { Divider } from "../../shell/Divider"
 import { LEAST_HEIGHT, LEAST_WIDTH } from "../../shell/Sheet"
 import { countOf, isSplit, type Layout, type Pane, type Path, type Split } from "./split"
 
-const STEP = 0.02
-
 /** The panes of a bench where they stand, with the lines between them. */
 export function Panes({
   layout,
@@ -60,7 +58,6 @@ function TwoParts({
       <Divider
         label="Resize panes"
         upright={across}
-        share={share}
         shareAt={({ clientX, clientY }) => {
           if (!box.current) return undefined
           const { left, top, width, height } = box.current.getBoundingClientRect()
@@ -71,7 +68,6 @@ function TwoParts({
           if (start.current) start.current.style.flexBasis = sizeOf(value)
         }}
         onShare={change}
-        onStep={(by) => change(fit(share + by * STEP))}
         onReset={() => change(0.5)}
       />
       <div className="flex min-h-0 min-w-0 flex-1">

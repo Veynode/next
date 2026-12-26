@@ -5,7 +5,6 @@ import { useSidebar } from "./sidebar"
 
 /** What the sidebar measures folded to its icons (collapsible="icon", variant="inset"). */
 const RAIL = 66
-const STEP = 16
 /** How wide the sidebar may be, in px. `reserve`: what the window keeps for the page beside it, down to `min`. */
 export const sidebarSize = { default: 256, min: 220, max: 420, reserve: 512 }
 const { min, max, reserve } = sidebarSize
@@ -18,7 +17,7 @@ const GLIDE = 200
 
 /**
  * The handle on a left sidebar's edge: drag to resize, drag far in to fold the sidebar to
- * its icons and out again to open it, double-click for the default width. The arrow keys do the same.
+ * its icons and out again to open it, double-click for the default width. The Tab key goes past it.
  * Goes inside a `<Sidebar collapsible="icon">`. The width is drawn while dragging and reported once,
  * on release.
  */
@@ -59,20 +58,16 @@ function SidebarResizer({
       role="separator"
       aria-orientation="vertical"
       aria-label="Resize sidebar"
-      aria-valuemin={min}
-      aria-valuemax={max}
-      aria-valuenow={width}
-      tabIndex={0}
       data-slot="sidebar-resizer"
       className={cn(
-        "absolute inset-y-0 right-0 z-(--layer-divider) w-2 cursor-col-resize touch-none outline-none select-none pointer-coarse:w-4",
+        "absolute inset-y-0 right-0 z-(--layer-divider) w-2 cursor-col-resize touch-none select-none pointer-coarse:w-4",
         "after:pointer-events-none after:absolute after:top-1/2 after:left-1/2 after:h-10 after:w-1 after:-translate-1/2 after:rounded-full after:bg-muted-foreground after:opacity-0 after:transition-[opacity,height] after:duration-150",
-        "hover:after:h-14 hover:after:opacity-100 focus-visible:after:h-14 focus-visible:after:opacity-100 active:after:h-14 active:after:opacity-100",
+        "hover:after:h-14 hover:after:opacity-100 active:after:h-14 active:after:opacity-100",
         className,
       )}
       onPointerDown={(e) => {
         if (e.button !== 0) return
-        // No text selection, and no focus ring left behind by the mouse.
+        // No text selection, and the focus stays where it is.
         e.preventDefault()
         e.currentTarget.setPointerCapture(e.pointerId)
         const shown = e.currentTarget.parentElement?.closest('[data-slot="sidebar-container"]')
@@ -108,14 +103,6 @@ function SidebarResizer({
       onDoubleClick={() => {
         setOpen(true)
         save(sidebarSize.default)
-      }}
-      onKeyDown={(e) => {
-        const step = e.key === "ArrowRight" ? STEP : e.key === "ArrowLeft" ? -STEP : 0
-        if (step === 0) return
-        e.preventDefault()
-        if (!open) setOpen(step > 0)
-        else if (step < 0 && width <= min) setOpen(false)
-        else save(fit(width + step))
       }}
       {...props}
     />
