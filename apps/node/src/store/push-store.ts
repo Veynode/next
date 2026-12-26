@@ -43,6 +43,11 @@ export class PushStore {
     return this.#all;
   }
 
+  /** What is not to be told anywhere. */
+  get secrets(): string[] {
+    return this.#all.flatMap(({ push }) => [push.privateKey, push.auth]);
+  }
+
   set(browser: PushBrowser): void {
     const { endpoint } = browser.push;
     const known = this.#all.find(({ push }) => push.endpoint === endpoint);

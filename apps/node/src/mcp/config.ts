@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { isWindows } from "../programs";
 import { leaveOut, readJson, replaceFile } from "../store/json-file";
+import { secretsAmong, secretsIn } from "./plain-target";
 import type { KeptSignIn } from "./sign-in";
 
 export type KeptServer = McpServerConfig & {
@@ -22,20 +23,38 @@ export type KeptServer = McpServerConfig & {
 type Configs = Record<string, KeptServer>;
 
 /**
- * The MCP servers the person added, in `mcp-servers.json`. Their variables and headers are often secrets, and what a
- * sign-in gave always is.
+ * The MCP servers the person added, in `mcp-servers.json`. Their variables and headers are often secrets. What a sign-in
+ * gave always is, and is in `mcp-sign-ins.json`: whoever looks at how the servers are set up, as agents do, has no need
+ * of it.
  */
 export class McpConfigStore {
   readonly #file: string;
-  #configs: Configs;
+  readonly #signInsFile: string;
+  #configs: Configs = {};
+  #secrets: string[] = [];
 
   constructor(home: string) {
     this.#file = join(home, "mcp-servers.json");
     const kept = Object.entries(readJson<Record<string, unknown>>(this.#file) ?? {});
+    this.#signInsFile = join(home, "mcp-sign-ins.json");
+    const signIns = readJson<Record<string, KeptSignIn>>(this.#signInsFile) ?? {};
     const usable = kept.map(([name, server]) => [name, usableOf(server)] as const);
-    this.#configs = Object.fromEntries(usable.flatMap(([name, server]) => (server ? [[name, server]] : [])));
+    const configs: Configs = Object.fromEntries(
+      usable.flatMap(([name, server]) => (server ? [[name, { signIn: signIns[name], ...server }]] : [])),
+    );
+    this.#take(configs);
+    const { servers, signIns: all } = partsOf(configs);
+    // Up to 0.2.4 they were with the rest.
+    const isOld = usable.some(([, server]) => server?.signIn);
+    if (isOld) replaceFile(this.#signInsFile, JSON.stringify(all));
     const others = usable.flatMap(([name, server]) => (server ? [] : [name]));
-    if (others.length > 0) leaveOut(this.#file, others.join(", "), this.#configs);
+    if (others.length > 0) leaveOut(this.#file, others.join(", "), servers);
+    else if (isOld) replaceFile(this.#file, JSON.stringify(servers));
+  }
+
+  /** What is not to be told anywhere, of all of them. */
+  get secrets(): readonly string[] {
+    return this.#secrets;
   }
 
   all(): Configs {
@@ -55,9 +74,40 @@ export class McpConfigStore {
     const { [name]: _, ...others } = this.#configs;
     // One that is there already keeps its place in the list.
     const configs = config ? { ...this.#configs, [name]: config } : others;
-    replaceFile(this.#file, JSON.stringify(configs));
-    this.#configs = configs;
+    this.#save(configs);
+    this.#take(configs);
   }
+
+  #save(configs: Configs): void {
+    const { servers, signIns } = partsOf(configs);
+    // First, so that nothing is lost between the two.
+    if (JSON.stringify(signIns) !== JSON.stringify(partsOf(this.#configs).signIns))
+      replaceFile(this.#signInsFile, JSON.stringify(signIns));
+    replaceFile(this.#file, JSON.stringify(servers));
+  }
+
+  #take(configs: Configs): void {
+    this.#configs = configs;
+    this.#secrets = Object.values(configs).flatMap(secretsOf);
+  }
+}
+
+function partsOf(configs: Configs): { servers: Configs; signIns: Record<string, KeptSignIn> } {
+  const all = Object.entries(configs);
+  return {
+    servers: Object.fromEntries(all.map(([name, server]) => [name, { ...server, signIn: undefined }])),
+    signIns: Object.fromEntries(all.flatMap(([name, { signIn }]) => (signIn ? [[name, signIn]] : []))),
+  };
+}
+
+function secretsOf(server: KeptServer): string[] {
+  const { tokens, client } = server.signIn ?? {};
+  const signIn = [tokens?.access_token, tokens?.refresh_token, tokens?.id_token, client?.client_secret];
+  const own =
+    "url" in server
+      ? [...secretsIn(server.url), ...secretsAmong(server.headers)]
+      : [...secretsIn(server.command), ...secretsAmong(server.env)];
+  return [...signIn.filter((one) => one !== undefined), ...own];
 }
 
 /** What was kept of a server, or undefined when somebody wrote something else there by hand. */

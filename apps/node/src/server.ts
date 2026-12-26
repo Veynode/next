@@ -477,6 +477,13 @@ export function serve(options: ServerOptions) {
         ...{ idle: new IdleAgents(), scheduled },
       },
       ...{ web: options.web, isVeynode },
+      secrets: () => [
+        ...options.mcpServers.secrets,
+        ...options.account.secrets,
+        ...options.pushes.secrets,
+        ...agents.secrets,
+        ...(options.key ? [options.key] : []),
+      ],
       storeApps: async () => (await marketplace.apps()).filter(({ systems }) => !systems || systems.includes(SYSTEM)),
       appear: (sessionId, appearance) => {
         toOpen(sessionId, { event: "appearance", appearance });

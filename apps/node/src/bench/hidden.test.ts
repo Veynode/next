@@ -27,6 +27,27 @@ test("a secret is taken out wherever it is said, and nothing else is", () => {
   expect(hidden.clean(`${long}aab1${long}`)).toBe(`${long}[hidden]${long}`);
 });
 
+test("what somebody else keeps is known as it is now, and as it was before that", () => {
+  const hidden = new Hidden();
+  hidden.add("given-one");
+  const said = "given-one token-1 token-2 token-3";
+  hidden.know(["token-1"]);
+  expect(hidden.clean(said)).toBe("[hidden] [hidden] token-2 token-3");
+  for (let i = 0; i < 2; i++) hidden.know(["token-2"]);
+  expect(hidden.clean(said)).toBe("[hidden] [hidden] [hidden] token-3");
+  hidden.know(["token-3"]);
+  expect(hidden.clean(said)).toBe("[hidden] token-1 [hidden] [hidden]");
+});
+
+test("what somebody else keeps does not hold back the end of all that is said", () => {
+  const hidden = new Hidden();
+  hidden.know(["eyJhbGciOi-access-token"]);
+  const text = new HiddenInPieces(hidden);
+  for (const piece of ["Done", " by m", "e. The ey"]) expect(text.add(piece)).toBe(piece);
+  expect(text.add("e, eyJhbGciOi-acc")).toBe("e, ");
+  expect(text.add("ess-token.")).toBe("[hidden].");
+});
+
 test("a secret that comes in pieces is taken out, and only what may be its beginning is held back", () => {
   const hidden = new Hidden();
   hidden.add("hunter2-secret");

@@ -77,6 +77,8 @@ export type Around = {
     begin: (agent: string, folder: string, text: string, how: Work & { by: string }) => string;
     models: (agent: string) => { id: string; name: string }[];
   };
+  /** What Veynode itself keeps and no log is to have, as it is now: an agent may print a file with it. */
+  secrets: () => readonly string[];
   /** What runs beside all sessions, for the agent that looks after it. */
   running: AllRunning;
   /** The Apps of the Marketplace that this computer can run. */
@@ -130,6 +132,7 @@ export abstract class BaseSession {
   /** What its agent uses now. */
   protected readonly atWork: AtWork;
   #hidden: Hidden | undefined;
+  readonly #secrets: Around["secrets"];
   /** The node is done with it: what still happens in it goes nowhere. */
   protected over = false;
   #events: Log | undefined;
@@ -139,7 +142,7 @@ export abstract class BaseSession {
 
   /** `main`: the terminal it is, what is typed into that first, and what hears that Return was pressed in it. */
   constructor(
-    { store, servers, others, config, terminals, web, listener }: Around,
+    { store, servers, others, config, terminals, web, secrets, listener }: Around,
     record: SessionRecord,
     main?: { id: string; first: string | undefined; onReturn: () => void },
   ) {
@@ -147,6 +150,7 @@ export abstract class BaseSession {
     this.servers = servers;
     this.listener = listener;
     this.record = record;
+    this.#secrets = secrets;
     const { id, cwd, noFolder } = record.session;
     const tabs = (record.bench ?? [])
       // What it had begun has ended with the node before.
@@ -404,16 +408,18 @@ export abstract class BaseSession {
   }
 
   /**
-   * What the person gave for a place and nobody else is to see. Of what was given before the node was started it knows
-   * what is in a file, before anything is told or written.
+   * What the person gave for a place and nobody else is to see, and what Veynode itself keeps. Of what was
+   * given before the node was started it knows what is in a file, before anything is told or written.
    */
   get hidden(): Hidden {
-    if (this.#hidden) return this.#hidden;
-    this.#hidden = new Hidden();
-    for (const { path, name } of this.record.secrets ?? []) {
-      const secret = readFromEnvFile(this.session.cwd, path, name);
-      if (secret) this.#hidden.add(secret);
+    if (!this.#hidden) {
+      this.#hidden = new Hidden();
+      for (const { path, name } of this.record.secrets ?? []) {
+        const secret = readFromEnvFile(this.session.cwd, path, name);
+        if (secret) this.#hidden.add(secret);
+      }
     }
+    this.#hidden.know(this.#secrets());
     return this.#hidden;
   }
 

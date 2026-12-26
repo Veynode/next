@@ -43,6 +43,20 @@ export function plainTarget(target: string): string {
   });
 }
 
+/** A shorter one may be a word that is in many a chat. */
+const SECRET_FROM = 12;
+
+/** What `plainTarget` leaves out of it, piece by piece, for whoever has to know it again. A path is none. */
+export function secretsIn(target: string): string[] {
+  const plain = plainTarget(target).toLowerCase();
+  const pieces = target.match(/[^\s"'\\=:,;{}&?#@]+/g) ?? [];
+  return pieces.filter((one) => one.length >= SECRET_FROM && !/^[~./]/.test(one) && !plain.includes(one.toLowerCase()));
+}
+
+/** Those among variables or headers. */
+export const secretsAmong = (pairs: Record<string, string>): string[] =>
+  Object.entries(pairs).flatMap(([name, value]) => secretsIn(JSON.stringify(`${name}: ${value}`)));
+
 /** The same for what went wrong with it, where the target may stand in the middle of a sentence. */
 export const plainError = (error: string, target: string): string =>
   plainTarget(error.replaceAll(target, plainTarget(target)));

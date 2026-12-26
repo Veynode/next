@@ -6,6 +6,7 @@ import { basename, delimiter, dirname, join } from "node:path";
 
 import { wordsOf } from "../mcp/config";
 import { find, isWindows, withSearchPath } from "../programs";
+import { secretsAmong } from "../mcp/plain-target";
 import { type AddedAgent, AddedAgentStore } from "../store/added-agents";
 import { tidyAway } from "../store/held";
 import { replaceFile } from "../store/json-file";
@@ -59,6 +60,7 @@ export function signInFile(env: Record<string, string | undefined>, command: str
 export class KnownAgents {
   readonly #own: AgentProgram[];
   readonly #store: AddedAgentStore;
+  #secrets: { agents: Record<string, AddedAgent>; all: string[] } | undefined;
   readonly #registry: AgentRegistry;
   /** Has nothing else in it. */
   readonly #folder: string;
@@ -77,6 +79,16 @@ export class KnownAgents {
     this.#folder = join(home, "agents");
     for (const id of Object.keys(this.#store.all())) this.#programs.set(id, this.#programOf(id));
     this.#tidy();
+  }
+
+  /** What is not to be told anywhere of what they are started with. It is asked for again and again. */
+  get secrets(): readonly string[] {
+    const agents = this.#store.all();
+    if (this.#secrets?.agents !== agents) {
+      const pairs = Object.values(agents).flatMap(({ program, keys }) => [program.env, keys ?? {}]);
+      this.#secrets = { agents, all: pairs.flatMap(secretsAmong) };
+    }
+    return this.#secrets.all;
   }
 
   /** One came or went. `stale`: the id of one that was removed or whose code was changed, so what runs of it is old. */

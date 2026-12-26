@@ -13,35 +13,64 @@ const FREE = /^(rawInput|rawOutput|input|structuredContent)$/;
 
 /** Whether a secret may have begun is asked for so many characters, and for twice as many each time after that. */
 const FIRST = 3;
+/**
+ * For what Veynode itself keeps, which is long, only from so many on: every chat knows of that, and else the end of all
+ * that its agent says would wait.
+ */
+const FIRST_KEPT = 8;
 
 /** How long a text is, and a sum of it that is quick to compare. */
 type Sum = { length: number; sum: number };
 /** What a secret is known by: its sum, a hash that is sure, and the sums of how it begins. */
-type Mark = Sum & { hash: string; begins: Sum[] };
+type Mark = Sum & { hash: string; begins: Sum[]; isKept: boolean };
 
 /**
- * Knows secrets again where they are said later, such as by a program that prints what was typed into it. It keeps none
- * of them, only what they are known by, and that in memory alone.
+ * Knows secrets again where they are said later, such as by a program that prints what was typed into it. Of those that
+ * it is given (`add`) it keeps none, only what they are known by, and that in memory alone.
  */
 export class Hidden {
   readonly #salt = crypto.randomUUID();
   readonly #base = crypto.getRandomValues(new Uint32Array(1))[0]! | 1;
-  readonly #marks: Mark[] = [];
+  /** Of what was given, and of what somebody else keeps, with what they kept before that. */
+  readonly #given: Mark[] = [];
+  #kept: { secrets: readonly string[]; marks: Mark[] } = { secrets: [], marks: [] };
+  #marks: Mark[] = [];
   /** How long the longest one is. 0: there is none. */
   longest = 0;
 
   add(secret: string): void {
+    this.#given.push(...this.#marksOf(secret, false));
+    this.#take(this.#kept.marks, this.#given);
+  }
+
+  /**
+   * All that somebody else keeps now, in place of what they kept before. One that was renewed just now is known until the
+   * next time: it may still be in what a program prints. Asked for every piece of a text, so the same again costs nothing.
+   */
+  know(secrets: readonly string[]): void {
+    const { secrets: known, marks: before } = this.#kept;
+    if (secrets.length === known.length && secrets.every((secret, i) => secret === known[i])) return;
+    const marks = secrets.flatMap((secret) => this.#marksOf(secret, true));
+    this.#kept = { secrets, marks };
+    this.#take(before, marks, this.#given);
+  }
+
+  #take(...all: Mark[][]): void {
+    this.#marks = [...new Map(all.flat().map((mark) => [mark.hash, mark])).values()];
+    this.longest = Math.max(0, ...this.#marks.map(({ length }) => length));
+  }
+
+  #marksOf(secret: string, isKept: boolean): Mark[] {
     // Within JSON, which many tools answer with, some characters are written in another way, and again in JSON in that.
     const inJson = (text: string) => JSON.stringify(text).slice(1, -1);
-    for (const text of new Set([secret, inJson(secret), inJson(inJson(secret))])) {
-      const hash = this.#hash(text);
-      if (text.length < SHORTEST || this.#marks.some((mark) => mark.hash === hash)) continue;
+    const ways = [...new Set([secret, inJson(secret), inJson(inJson(secret))])];
+    return ways.flatMap((text) => {
+      if (text.length < SHORTEST) return [];
       const begins: Sum[] = [];
-      for (let length = FIRST; length < text.length; length *= 2)
+      for (let length = isKept ? FIRST_KEPT : FIRST; length < text.length; length *= 2)
         begins.push({ length, sum: this.#sum(text.slice(0, length)) });
-      this.#marks.push({ length: text.length, sum: this.#sum(text), hash, begins });
-      this.longest = Math.max(this.longest, text.length);
-    }
+      return [{ length: text.length, sum: this.#sum(text), hash: this.#hash(text), begins, isKept }];
+    });
   }
 
   /** The same without the secrets: a text, or whatever has texts in it. `isFree`: see `FREE`. */
@@ -83,7 +112,10 @@ export class Hidden {
     for (let at = Math.max(0, text.length - this.longest + 1); at < text.length; at++) {
       const left = text.length - at;
       const isLikeIt = ({ length, sum }: Sum) => length > left || this.#sum(text.slice(at, at + length)) === sum;
-      if (this.#marks.some(({ length, begins }) => length > left && begins.every(isLikeIt))) return at;
+      // Once for all of them, as hardly any goes on.
+      const first = left < FIRST_KEPT ? undefined : this.#sum(text.slice(at, at + FIRST_KEPT));
+      const mayBe = ({ isKept, begins }: Mark) => !isKept || (first !== undefined && begins[0]?.sum === first);
+      if (this.#marks.some((mark) => mark.length > left && mayBe(mark) && mark.begins.every(isLikeIt))) return at;
     }
     return text.length;
   }

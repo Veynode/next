@@ -1140,6 +1140,23 @@ test("a secret in a file is known again after a restart, before the first word i
   expect(await entry("prompt")).toMatchObject({ content: [{ text: expect.stringContaining("KEY=[hidden]") }] });
 });
 
+test("what Veynode itself keeps is not in a log when an agent prints it, nor told to a page", async () => {
+  const { ask, begin, entry, until, heard } = await browser();
+  const sessionId = await begin("hello");
+  await ask("session/open", { sessionId, after: 0 });
+  await entry("turn_end");
+  const config = { url: "http://127.0.0.1:9/mcp", headers: { Authorization: "Bearer hunter2-secret" } };
+  await ask("server/add", { name: "shop", config });
+  await ask("session/shell", { sessionId, command: `cat "${join(home, "data", "mcp-servers.json")}"` });
+  await until(
+    (said) => ("event" in said && said.event === "log" && /Bearer \[hidden\]/.test(JSON.stringify(said))) || undefined,
+  );
+  await node.stop();
+  const log = readFileSync(join(home, "data", "sessions", sessionId, "events.jsonl"), "utf8");
+  expect(log).toContain("Bearer [hidden]");
+  for (const text of [log, JSON.stringify(heard)]) expect(text).not.toContain("hunter2-secret");
+});
+
 test("whoever asked hears that a chat was stopped, also when something stays in it", async () => {
   const { ask, begin, entry } = await browser();
   const sessionId = await begin("hello");

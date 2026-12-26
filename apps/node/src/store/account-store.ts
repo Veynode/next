@@ -29,6 +29,14 @@ export class AccountStore {
     return this.#saved?.signedIn;
   }
 
+  /** What is not to be told anywhere: with the root key anybody could let themselves in. */
+  get secrets(): string[] {
+    const now = this.now();
+    if (!now) return [];
+    const { token, identity, keys } = now;
+    return [token, identity.privateKey, ...Object.values(keys)].filter((one) => typeof one === "string");
+  }
+
   /** Whether this device belongs to the account, as far as this computer has heard. */
   has(id: string): boolean {
     return this.now()?.directory.devices.some(({ certificate }) => certificate.claims.id === id) ?? false;

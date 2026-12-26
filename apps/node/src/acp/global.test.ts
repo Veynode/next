@@ -57,6 +57,7 @@ function start(): void {
       others: () => [],
       web: {} as WebPages,
       isVeynode: () => false,
+      secrets: () => [],
       isTaken: () => false,
       storeApps: () => Promise.resolve([]),
       appear: () => 0,

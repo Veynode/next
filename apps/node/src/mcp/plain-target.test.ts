@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { plainTarget } from "./plain-target";
+import { plainTarget, secretsAmong, secretsIn } from "./plain-target";
 
 test("a server's command and address are told without what signs somebody in", () => {
   for (const [target, told] of [
@@ -33,4 +33,17 @@ test("a server's command and address are told without what signs somebody in", (
     [String.raw`C:\tools\new.exe --root "C:\My Files"`, String.raw`C:\tools\new.exe --root "C:\My Files"`],
   ] as const)
     expect(plainTarget(target)).toBe(told);
+});
+
+test("what signs somebody in is known by itself, and what may be in any chat is not taken for it", () => {
+  const key = "sk-S3CRET-abc_0123";
+  for (const target of [
+    `npx db-mcp --token ${key} --port 80`,
+    `npx mcp-remote https://A.example/mcp --header "Authorization: Bearer ${key}"`,
+    `https://Mcp.example.com/mcp?api_key=${key}&version=2025-06-18`,
+    `env DB=postgres://ann:${key}@database.example/shop node /My/Files/server.js`,
+  ])
+    expect(secretsIn(target)).toEqual([key]);
+  expect(secretsAmong({ Authorization: `Bearer ${key}`, "X-Team": "the-red-team-of-all" })).toEqual([key]);
+  expect(secretsAmong({ DB_PASSWORD: "postgres", SESSION_DIR: "/Users/ann/sessions/all" })).toEqual([]);
 });
