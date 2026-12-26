@@ -2,7 +2,13 @@
 export const QUESTIONS = [
   {
     asks: "What does it cost?",
-    answer: "Veynode is free. You pay for your agents as before, with the plans and accounts you already have.",
+    answer:
+      "Veynode is free and open source, under the AGPL-3.0 licence. You pay for your agents as before, with the plans and accounts you already have.",
+  },
+  {
+    asks: "Does it work on iPhone and Android?",
+    answer:
+      "Yes, in the browser, with nothing from an app store. You chat with your agents, open their web pages and terminals, and use the whole desktop of your computers. Added to the Home Screen, it also tells you when an agent waits for you or is done. The agents themselves run on your computers, not on the phone.",
   },
   {
     asks: "Which agents can I use?",

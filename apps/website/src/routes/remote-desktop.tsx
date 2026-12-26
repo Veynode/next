@@ -10,10 +10,11 @@ export const Route = createFileRoute("/remote-desktop")({
   head: () =>
     topicHead({
       path: "/remote-desktop",
-      title: "Remote desktop from your phone or browser · Veynode",
+      title: "Control your Mac and Claude Code from your phone · Veynode",
       description:
-        "See and use the whole screen of your Mac, Windows or Linux computer from a phone, with a trackpad under it. Free, beside your coding agents. How to set it up, and its limits.",
+        "Use the whole desktop of your Mac, Windows or Linux computer from a phone's browser, beside Claude Code and Codex. Free and open source. How to set it up, and its limits.",
       headline: "Your computer's screen, on your phone",
+      changed: "2026-12-27",
     }),
   component: Page,
 });

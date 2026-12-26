@@ -20,9 +20,10 @@ export function RemoteDesktop() {
     <main className="wrap" id="topic">
       <h1>Your computer's screen, on your phone</h1>
       <p className="lead">
-        With Veynode you see and use the whole desktop of your Mac, Windows or Linux computer from a phone or any
-        browser. It is free, and there is nothing to install on the phone. It is made for the moment when a coding agent
-        works at home and you have to look, press or type something there yourself.
+        With Veynode you control the whole desktop of your Mac, Windows or Linux computer from the browser of an iPhone
+        or Android phone, and Claude Code, Codex and other coding agents on it from the same page. It is free and open
+        source, and there is nothing to install on the phone. It is made for the moment when an agent works at home and
+        you have to look, press or type something there yourself.
       </p>
 
       <div className="beside">

@@ -8,7 +8,7 @@
 - The whole desktop of a Mac, a Windows or a Linux computer from another device, on a phone with a trackpad under it.
 - An agent on one computer can use the apps on the screen of another: name it with an @ in the chat. It asks first.
 - MCP Apps, on computers and on phones, beside a chat or without one. iOS and Android simulators are two of them.
-- The interface is a web app. It goes on the Home Screen or into the Dock, starts before the network answers, and sends notifications.
+- The interface is a web app for iPhone, iPad, Android and any computer with a browser, with nothing from an app store. It goes on the Home Screen or into the Dock, starts before the network answers, and sends notifications.
 - Devices meet through a gateway, ours or your own, and what they say is encrypted from end to end.
 - Veynode's own program takes about 87 MB with six chats open, and about 72 MB more for each agent it connects (macOS, December 2026).
 - Free and open source (AGPL-3.0). Runs on macOS 13 or later with Apple silicon, on Windows 11 (x64 and arm64) and on Linux (x64 and arm64, with glibc).

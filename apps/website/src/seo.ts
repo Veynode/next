@@ -88,10 +88,10 @@ export const homeHead = () => ({
   scripts: [{ type: "application/ld+json", children: JSON.stringify(ABOUT) }],
 });
 
-type Topic = { path: string; title: string; description: string; headline: string; written?: string };
+type Topic = { path: string; title: string; description: string; headline: string; written?: string; changed?: string };
 
 /** The same for a page about one thing. */
-export const topicHead = ({ path, title, description, headline, written = "2026-12-25" }: Topic) => {
+export const topicHead = ({ path, title, description, headline, written = "2026-12-25", changed = written }: Topic) => {
   const url = ORIGIN + path;
   const about = {
     "@context": "https://schema.org",
@@ -101,7 +101,7 @@ export const topicHead = ({ path, title, description, headline, written = "2026-
     url,
     image: PICTURE,
     datePublished: written,
-    dateModified: written,
+    dateModified: changed,
     author: { "@type": "Organization", name: "Veynode", url: `${ORIGIN}/` },
   };
   return {

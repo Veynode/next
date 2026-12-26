@@ -9,6 +9,10 @@
 </p>
 
 <p align="center">
+  Veynode runs on your Mac, Windows and Linux computers. From an iPhone, an Android phone or any browser you chat with the agents there, open their <code>localhost</code> pages and terminals, and use the whole desktop. There is nothing to install on the phone. Open source, and you can host the gateway yourself.
+</p>
+
+<p align="center">
   <a href="https://www.npmjs.com/package/@veynode/cli"><img src="https://img.shields.io/npm/v/@veynode/cli?style=flat-square&color=328cff" alt="Version on npm"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-00a562?style=flat-square" alt="Licence: AGPL-3.0"></a>
   <img src="https://img.shields.io/badge/runs_on-macOS_%7C_Linux_%7C_Windows-5d6880?style=flat-square" alt="Runs on macOS, Linux and Windows">
