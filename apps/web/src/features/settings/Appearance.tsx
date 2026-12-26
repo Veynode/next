@@ -1,10 +1,10 @@
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle, PageRow, RadioGroup, RadioGroupItem } from "@veynode/ui"
 import { useAtom } from "jotai"
-import { AppWindowIcon, KeyboardIcon, MonitorIcon, MoonIcon, PaletteIcon, SunIcon } from "lucide-react"
+import { AppWindowIcon, GaugeIcon, KeyboardIcon, MonitorIcon, MoonIcon, PaletteIcon, SunIcon } from "lucide-react"
 
 import { useNode } from "../../data/node"
 import { useAppNavigator } from "../../navigation"
-import { installWay } from "../../shell/install"
+import { installWay, isIos } from "../../shell/install"
 import { type Accent, accentAtom, accents, type Theme, themeAtom } from "../../shell/theme"
 import { Row, Rows } from "./Rows"
 import { TerminalRows } from "./TerminalRows"
@@ -19,7 +19,7 @@ const nameOf = (accent: Accent) => accent.charAt(0).toUpperCase() + accent.slice
 
 /** How Veynode looks in this browser, and its terminals everywhere. */
 export function Appearance() {
-  const navigator = useAppNavigator()
+  const stack = useAppNavigator()
   const [chosenTheme, setTheme] = useAtom(themeAtom)
   const [chosenAccent, setAccent] = useAtom(accentAtom)
   return (
@@ -70,7 +70,17 @@ export function Appearance() {
             icon={<AppWindowIcon />}
             name="Install as an app"
             value={undefined}
-            onClick={() => navigator.openOverlay("install")}
+            onClick={() => stack.openOverlay("install")}
+          />
+        </Rows>
+      )}
+      {isIos(navigator) && (
+        <Rows>
+          <PageRow
+            icon={<GaugeIcon />}
+            name="120 frames a second"
+            value={undefined}
+            onClick={() => stack.openOverlay("smooth")}
           />
         </Rows>
       )}
@@ -81,7 +91,7 @@ export function Appearance() {
             icon={<KeyboardIcon />}
             name="Keyboard shortcuts"
             value={undefined}
-            onClick={() => navigator.openOverlay("shortcuts")}
+            onClick={() => stack.openOverlay("shortcuts")}
           />
         </Rows>
       </div>

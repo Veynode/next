@@ -3517,6 +3517,67 @@ main > section > #topic:last-child {
     padding: 1cqw 2.5cqw;
   }
 }
+.guide .prefs {
+  aspect-ratio: 390/844;
+  overflow: hidden;
+  padding: 14cqw 4cqw 0;
+  background: #f2f2f7;
+  color: #1b1b1f;
+  font: 400 5cqw/1.25 system-ui;
+  letter-spacing: -0.01em;
+  > b {
+    display: block;
+    margin-block: 2cqw 6cqw;
+    text-align: center;
+    font-weight: 600;
+  }
+  > div:not(.top) {
+    margin-bottom: 7cqw;
+    border-radius: 6cqw;
+    background: #fff;
+  }
+  > div > span {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 3cqw;
+    min-height: 15.5cqw;
+    padding: 2cqw 4.5cqw;
+  }
+  > div > span + span:not(.here):not(.here + span) {
+    box-shadow: inset 0 1px #7f7f8a26;
+  }
+  > div > .here {
+    border-radius: 6cqw;
+    outline-offset: -2px;
+    font-weight: 600;
+  }
+  .ic {
+    flex: none;
+    width: 4cqw;
+    height: 4cqw;
+    opacity: 0.4;
+    rotate: 180deg;
+  }
+  /* A switch. */
+  i {
+    flex: none;
+    width: 15cqw;
+    height: 7cqw;
+    border-radius: 4cqw;
+    background: radial-gradient(circle at 5cqw 50%, #fff 2.9cqw, #0000 3cqw) #7f7f8a66;
+  }
+  i.on {
+    background: radial-gradient(circle at 10cqw 50%, #fff 2.9cqw, #0000 3cqw) #34c759;
+  }
+}
+:root[data-theme="dark"] .guide .prefs {
+  background: #000;
+  color: #f5f5f7;
+  > div:not(.top) {
+    background: #1c1c1e;
+  }
+}
 @media (max-width: 1000px) {
   #topic .guide,
   #topic .guide.few {
