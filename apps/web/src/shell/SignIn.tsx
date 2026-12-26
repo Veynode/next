@@ -2,12 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { readGateway } from "@veynode/link"
 import type { SignedInAs } from "@veynode/protocol"
 import { Button, Input, Spinner, toast } from "@veynode/ui"
-import { useAtom } from "jotai"
+import { useAtom, useSetAtom } from "jotai"
 import { type ComponentProps, type ReactNode, useState } from "react"
 
 import { HOSTED } from "../data/hosted"
 import { node } from "../data/node"
-import { accountQuery, newRecoveryCode } from "./account"
+import { accountQuery, newRecoveryCode, unsavedCode } from "./account"
 import { Heading } from "./Heading"
 import { Labeled, PasswordField } from "./Labeled"
 import { later } from "./later"
@@ -38,6 +38,9 @@ const at = ({ gateway }: Written) => (gateway?.trim() ? { gateway: readGateway(g
 const signIn = async ({ email = "", password = "", ...rest }: Written) =>
   await node.request("account/sign_in", { email, password, ...at(rest) })
 
+const askForLink = async ({ email = "", ...rest }: Written) =>
+  await node.request("account/forgot", { email, ...at(rest) })
+
 type SignInProps = {
   /** The account is there, or the person does not want the new password. */
   onDone: () => void
@@ -55,6 +58,8 @@ export function SignIn({ onDone, token }: SignInProps) {
   const [hasGateway, setHasGateway] = useState(false)
   const [recoveryCode, setRecoveryCode] = useAtom(newRecoveryCode)
 
+  const setUnsaved = useSetAtom(unsavedCode)
+
   const ending = useMutation({ mutationFn: () => queries.invalidateQueries(accountQuery), onSuccess: onDone })
   const goOn = (said: SignedInAs) => {
     toast.clearErrors()
@@ -63,15 +68,17 @@ export function SignIn({ onDone, token }: SignInProps) {
       setStep("in")
     } else if (said.state !== "in") setStep(said.state === "verify" ? "verify" : "lost")
     else if (said.recoveryCode !== undefined) setRecoveryCode({ code: said.recoveryCode, email: written.email ?? "" })
-    else ending.mutate()
+    else {
+      if (said.codeLost) setUnsaved(written.email)
+      ending.mutate()
+    }
   }
   const entering = useMutation({
     mutationFn: async (enter: () => Promise<SignedInAs>) => await enter(),
     onSuccess: goOn,
   })
   const asking = useMutation({
-    mutationFn: async ({ email = "", ...rest }: Written) =>
-      await node.request("account/forgot", { email, ...at(rest) }),
+    mutationFn: askForLink,
     onSuccess: () => setStep("mailed"),
   })
   const field = useShake(entering.error ?? asking.error)
@@ -194,7 +201,10 @@ export function SignIn({ onDone, token }: SignInProps) {
     case "forgot":
       return (
         <Column key={step}>
-          <Heading title="Forgot your password?">We email you a link to choose a new one.</Heading>
+          <Heading title="Forgot your password?">
+            Is a computer still signed in? Set a new password there, in Settings under Change password. If not, we email
+            you a link, and you also need your recovery code.
+          </Heading>
           <Form
             action="Send the link"
             busy={asking.isPending}
@@ -213,15 +223,21 @@ export function SignIn({ onDone, token }: SignInProps) {
       return (
         <Column key={step}>
           <Heading title="Check your email">
-            If {written.email} has an account, it got a link to choose a new password, which works for an hour.
+            If {written.email} has an account, it got a link to choose a new password, which works for an hour. No mail
+            after a minute? Look in your spam folder.
           </Heading>
-          <Others>{back}</Others>
+          <Others>
+            <SendAgain send={async () => void (await askForLink(written))} />
+            {back}
+          </Others>
         </Column>
       )
     case "reset":
       return (
         <Column key={step}>
-          <Heading title="Choose a new password" />
+          <Heading title="Choose a new password">
+            Every device is signed out and has to sign in again. Next you need your recovery code.
+          </Heading>
           <Form
             {...formOf(
               "Save",
@@ -297,7 +313,6 @@ function Verify({ written, onSignedIn, back }: VerifyProps) {
     refetchOnWindowFocus: true,
     gcTime: 0,
   })
-  const again = useMutation({ mutationFn: signIn, onSuccess: onSignedIn })
   return (
     <Column>
       <Heading title="Check your email">
@@ -305,12 +320,20 @@ function Verify({ written, onSignedIn, back }: VerifyProps) {
       </Heading>
       <Spinner className="mx-auto" />
       <Others>
-        <Quiet disabled={again.isPending} onClick={() => again.mutate(written)}>
-          {again.isSuccess ? "Sent again" : "Send it again"}
-        </Quiet>
+        <SendAgain send={async () => onSignedIn(await signIn(written))} />
         {back}
       </Others>
     </Column>
+  )
+}
+
+/** Once: only so many mails go to one address. */
+function SendAgain({ send }: { send: () => Promise<void> }) {
+  const again = useMutation({ mutationFn: send })
+  return (
+    <Quiet disabled={again.isPending || again.isSuccess} onClick={() => again.mutate()}>
+      {again.isSuccess ? "Sent again" : "Send it again"}
+    </Quiet>
   )
 }
 

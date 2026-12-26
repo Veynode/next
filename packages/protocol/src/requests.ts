@@ -663,6 +663,8 @@ const requestSchemas = {
   "account/join": z.object({ code: loginCode, gateway }),
   /** `others`: sign the other browsers out. */
   "account/change_password": z.object({ current: password, password, others: z.boolean() }),
+  /** Without the one before, on a computer that has the root key. Every other device is signed out. */
+  "account/set_password": z.object({ password }),
   /** Takes the place of the last one. Not without `password`, which pages up to 0.2.0-beta.27 do not send. */
   "account/recovery_code": z.object({ password: password.optional() }),
   "account/remove_device": z.object({ id: z.string() }),

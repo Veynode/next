@@ -28,7 +28,7 @@ Whose something is comes from the session or from a signature, never from what t
 | --- | --- |
 | Anybody | Sign up where the gateway takes new accounts, sign in, ask for a new password, open a passkey, wait for a login code |
 | A device that is signed in | Its own account: the list, the copies of the root key, the passkeys, letting a device in. Of the names it gets only what is sealed |
-| The same, with the root key's signature | Remove devices, and replace the root key's copies |
+| The same, with the root key's signature | Remove devices, replace the root key's copies, and set a new password without the one before |
 | The same, with the password typed again | Change it. Delete the account, at veynode.com also with the link that is mailed |
 | A computer that is only controlled | Say that it is there, keep its line, answer calls, leave |
 | A device in the list, with its own signature, that said within a day that it is there | Call a computer of its account through the relay |
@@ -42,6 +42,7 @@ What a device may do on a computer, that computer decides: `apps/node/README.md`
 | --- | --- | --- |
 | Sign in, sign up, change the password | 3 in 10 seconds | a network address |
 | Wrong passwords | 50 in an hour | an account, from everywhere together |
+| Set a password with the root key | 5 in a minute | a network address |
 | Ask for a mail | 3 in a minute | a network address |
 | Letting in by scan | 20 that wait, each for 10 minutes | a network address |
 | All else under `/api/auth/` | 100 in 10 seconds | a network address |
@@ -67,11 +68,13 @@ There are no others, and each needs one thing only: there is no second factor ye
 
 The password is asked for once more to change it, to add a passkey, to make a recovery code and to delete the account. The email address cannot be changed.
 
+A computer that is signed in keeps the root key, so it can set a new password without the one before, the mail or the recovery code (`root-password`): the root key signs it, once for the copy that is there. Every session and login code ends with that, and the other devices sign in again with the new password. So whoever can use such a computer can do this too. At veynode.com a mail tells the person. No browser can: `AccountClient` refuses it, and no device can ask it of another one's node.
+
 ## Sessions
 
 - A session ends after 30 days without use, and begins anew with each day it is used. It has no longest life. NIST SP 800-63B wants a new sign-in every 30 days at this level (AAL1 as a recommendation): this is a tool for a person's own devices, some of which are computers that nobody sits at, and each one is in a list where the person sees and removes it.
 - An account may have any number of sessions, and 200 devices. One more is refused, and none is ended for it.
-- A session ends when its device signs out or is removed. A new password by mail ends all of them. When the password is changed in Settings the person chooses whether the other browsers go. Deleting the account ends all.
+- A session ends when its device signs out or is removed. A new password by mail, or set with the root key, ends all of them, and the login codes. When the password is changed in Settings the person chooses whether the other browsers go. Deleting the account ends all.
 - No other service signs people in here (no SSO), and this one signs nobody in elsewhere, but for the Veynode before, which has the same accounts and sessions.
 - Whoever runs the gateway can end them: [RELEASES.md](../../RELEASES.md#when-somebody-finds-a-weakness).
 

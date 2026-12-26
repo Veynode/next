@@ -1,6 +1,6 @@
 import type { Certificate, Removals } from "@veynode/protocol";
 
-import { bytesOf, sign, verify } from "./keys";
+import { bytesOf, hashOf, sign, toBase64Url, verify } from "./keys";
 
 /*
  * Which devices an account has says its root key, not the gateway that keeps the list: it signs a certificate for each of
@@ -61,3 +61,8 @@ export async function isRoot(root: string, publicKey: string): Promise<boolean> 
 export const wordsOfCopy = (wrapped: string) => bytesOf(`veynode-wrapped-root-v1\n${wrapped}`);
 export const wordsOfRecoveryCopy = (account: string, previous: string, wrapped: string) =>
   bytesOf(["veynode-recovery-root-v2", account, previous, wrapped].join("\n"));
+/** And for a new password without the one before. `previous`: the copy it replaces, so that this is good only once. */
+export const wordsOfPassword = async (account: string, previous: string, wrapped: string, authKey: string) => {
+  const digest = toBase64Url(await hashOf(bytesOf(authKey)));
+  return bytesOf(["veynode-password-reset-v1", account, previous, wrapped, digest].join("\n"));
+};

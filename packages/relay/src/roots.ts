@@ -1,9 +1,10 @@
-import { verify, wordsOfCopy, wordsOfRecoveryCopy } from "@veynode/crypto";
+import { verify, wordsOfCopy, wordsOfPassword, wordsOfRecoveryCopy } from "@veynode/crypto";
 import { z } from "zod";
 
 import type { Session } from "./accounts";
 import type { Database } from "./database";
 import { Refusal } from "./refusal";
+import type { RootPassword } from "./root-password";
 
 const publicKey = z.string().regex(/^[\w-]{43}$/);
 const wrapped = z.string().regex(/^[\w-]{16,4096}$/);
@@ -25,6 +26,15 @@ export class Roots {
 
   async publicKey(account: string): Promise<string | null> {
     return (await this.#of(account))?.public_key ?? null;
+  }
+
+  /** The copy for a password that the root key signed. It takes the place of the other one with `commit`. */
+  async keepFor(account: string, { newPassword, wrappedRoot, signature }: RootPassword): Promise<void> {
+    const row = await this.#of(account);
+    const words = row && (await wordsOfPassword(account, row.wrapped, wrappedRoot, newPassword));
+    if (!words || !(await verify(row.public_key, signature, words)))
+      throw new Refusal(403, "The account's key did not sign this", "forbidden");
+    await this.db.run("UPDATE root SET pending = ? WHERE account = ?", wrappedRoot, account);
   }
 
   async answer(request: Request, what: string, { account, made, byPassword }: Session): Promise<unknown> {

@@ -177,6 +177,7 @@ export type Results = {
   "account/peek": { email: string; controlled?: true };
   "account/join": null;
   "account/change_password": null;
+  "account/set_password": null;
   "account/recovery_code": { code: string };
   "account/remove_device": null;
   "account/remove_passkey": null;

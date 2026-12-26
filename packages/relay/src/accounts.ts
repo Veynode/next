@@ -5,6 +5,7 @@ import type { Database } from "./database";
 import { endsBrowsers, LOGIN_CODE_OF, loginCodes, VIA } from "./login-codes";
 import { passwordTries } from "./password-tries";
 import { Refusal } from "./refusal";
+import { rootPassword } from "./root-password";
 import { Roots } from "./roots";
 
 /** Who is signed in, and with which session. */
@@ -33,7 +34,7 @@ export interface Accounts {
 const ASKED = new Set([
   ...[
     ...["sign-up/email", "sign-in/email", "sign-out", "email-verified"],
-    ...["request-password-reset", "reset-password", "change-password", "delete-user"],
+    ...["request-password-reset", "reset-password", "root-password", "change-password", "delete-user"],
     ...["login-code", "login-code/guest", "login-code/peek", "login-code/redeem"],
   ].map((path) => `/api/auth/${path}`),
   ...["anchor", "bootstrap", "reset", "wrapped-root/pending", "wrapped-root/commit", "recovery-root"].map(
@@ -68,6 +69,10 @@ export class OwnAccounts implements Accounts {
   constructor(private readonly options: OwnAccountsOptions) {
     const { database, db, secret, origin, onReset, onDeleted } = options;
     this.#roots = new Roots(db);
+    const signedByRoot = rootPassword(
+      async (account, asked) => await this.#roots.keepFor(account, asked),
+      async (account) => await this.#endCodes(account),
+    );
     this.#auth = betterAuth({
       appName: "Veynode",
       database: database as D1Like,
@@ -78,12 +83,13 @@ export class OwnAccounts implements Accounts {
       emailAndPassword: {
         enabled: true,
         revokeSessionsOnPasswordReset: true,
+        onPasswordReset: async ({ user }) => await this.#endCodes(user.id),
         sendResetPassword: async ({ user, token }) => onReset(user.email, `${origin}/reset?token=${token}`),
       },
       // `freshAge`: else it would not say which sessions there are to who signed in more than a day ago.
       session: { expiresIn: 30 * DAY_S, updateAge: DAY_S, freshAge: 0, additionalFields: VIA },
       user: { deleteUser: { enabled: true, afterDelete: async ({ id }) => await onDeleted(id) } },
-      plugins: [bearer(), loginCodes(), endsBrowsers(), passwordTries()],
+      plugins: [bearer(), loginCodes(), endsBrowsers(), passwordTries(), signedByRoot],
       rateLimit: {
         enabled: true,
         storage: "database",
@@ -136,11 +142,16 @@ export class OwnAccounts implements Accounts {
    */
   async end(_: Request, account: string, { kept }: Ending): Promise<void> {
     const { db } = this.options;
-    await db.run(`DELETE FROM verification WHERE ${LOGIN_CODE_OF} = ?`, account);
+    await this.#endCodes(account);
     await db.run(
       'DELETE FROM session WHERE "userId" = ? AND id NOT IN (SELECT value FROM json_each(?))',
       ...[account, JSON.stringify(kept)],
     );
+  }
+
+  /** Whoever was in the account may have made one, to come back with. */
+  async #endCodes(account: string): Promise<void> {
+    await this.options.db.run(`DELETE FROM verification WHERE ${LOGIN_CODE_OF} = ?`, account);
   }
 
   async root(_: Request, account: string): Promise<string | null> {

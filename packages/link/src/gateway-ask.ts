@@ -10,6 +10,7 @@ const WORDS: Record<string, string> = {
   INVALID_LOGIN_CODE: "This login code is not valid any more. Make a new one",
   RESET_EMAIL_MISMATCH: "This link is of another email",
   INVALID_TOKEN: "This link is not good any more. Ask for a new one",
+  ROOT_PASSWORD_REFUSED: "The password was changed meanwhile. Try again",
   TOO_MANY_PASSWORDS: "Too many wrong passwords for this email. Try again in an hour, or set a new password",
   MAIL_ASKED_TOO_OFTEN: "Too many mails were asked for from your network today. Try again tomorrow",
   "fresh-required": "Sign in again, and then start over",

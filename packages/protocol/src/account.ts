@@ -39,9 +39,11 @@ export type MyAccount = {
  * What came of signing in. `verify`: the person has to open the link in a mail first. `taken`: no mail will come, as the
  * address has an account with another password. `key-lost`: the password was reset
  * by mail and does not open the root key: a recovery code does, or the person starts over. `recoveryCode`: a new one, to
- * be shown now and never again.
+ * be shown now and never again. `codeLost`: there should be one, and it did not get here, so the person has to make one.
  */
-export type SignedInAs = { state: "in"; recoveryCode?: string } | { state: "verify" | "taken" | "key-lost" };
+export type SignedInAs =
+  | { state: "in"; recoveryCode?: string; codeLost?: true }
+  | { state: "verify" | "taken" | "key-lost" };
 
 export const accountEmail = z.email().max(254);
 

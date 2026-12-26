@@ -37,6 +37,7 @@ import {
   signRemovals,
   unwrapRoot,
   wordsOfCopy,
+  wordsOfPassword,
   wordsOfRecoveryCopy,
   wrapRoot,
 } from "@veynode/crypto";
@@ -242,8 +243,7 @@ export class AccountClient {
     if (!root || !(await isRoot(root, anchor.rootPublicKey))) throw new Error("This recovery code is not right");
     await reseal(ask, root, keys);
     // It was typed somewhere now, and opens the account no second time.
-    const recoveryCode = await replaceRecovery(ask, account, root, anchor.recoveryWrappedRoot);
-    return { ...(await this.#join({ ask, account, email, keys }, root, anchor.rootPublicKey)), recoveryCode };
+    return await this.#joinWithCode({ ask, account, email, keys }, root, anchor);
   }
 
   async startOver(): Promise<SignedInAs> {
@@ -251,8 +251,7 @@ export class AccountClient {
     const { privateKey: root, publicKey } = await createRoot();
     const wrappedRoot = await wrapRoot(root, await importWrapKey(keys.wrapKey));
     await ask.post("/api/keys/reset", { rootPublicKey: publicKey, wrappedRoot });
-    const recoveryCode = await replaceRecovery(ask, account, root, undefined);
-    return { ...(await this.#join({ ask, account, email, keys }, root, publicKey)), recoveryCode };
+    return await this.#joinWithCode({ ask, account, email, keys }, root, { rootPublicKey: publicKey });
   }
 
   async forgot({ email, gateway }: Params<"account/forgot">): Promise<void> {
@@ -264,8 +263,17 @@ export class AccountClient {
     const problem = await passwordProblem(password, email);
     if (problem) throw new Error(problem);
     const { ask, keys } = await this.#begin(email, password);
-    await ask.post("/api/auth/reset-password", { token, email, newPassword: keys.authKey });
-    return await this.#signIn({ ask, email, keys });
+    const spent = await ask
+      .post("/api/auth/reset-password", { token, email, newPassword: keys.authKey })
+      .then(() => undefined)
+      .catch((error: unknown) => {
+        if (error instanceof Refused && error.code === "INVALID_TOKEN") return error;
+        throw error;
+      });
+    return await this.#signIn({ ask, email, keys }).catch((error: unknown) => {
+      // The link may be spent because it has set this very password, and only the answer was lost.
+      throw spent && error instanceof Refused && error.code === "INVALID_EMAIL_OR_PASSWORD" ? spent : error;
+    });
   }
 
   async loginCode(): Promise<Results["account/login_code"]> {
@@ -371,6 +379,35 @@ export class AccountClient {
     for (const { id, kind } of devices) if (kind === "browser" && id !== here) await this.removeDevice({ id });
   }
 
+  /** For who has forgotten it: this computer has the root key, which says so in its place. All sessions end with it. */
+  async setPassword({ password }: Params<"account/set_password">): Promise<void> {
+    const now = this.#whole();
+    const { ask, account, email } = now;
+    if (!("root" in now.keys)) throw new Error("Do that on a computer that is signed in");
+    const { root } = now.keys;
+    const problem = await passwordProblem(password, email);
+    if (problem) throw new Error(problem);
+    const keys = await keysOfPassword(email, password);
+    const wrappedRoot = await wrapRoot(root, await importWrapKey(keys.wrapKey));
+    const words = await wordsOfPassword(account, (await anchorOf(ask)).wrappedRoot, wrappedRoot, keys.authKey);
+    const asked = { newPassword: keys.authKey, wrappedRoot, signature: await sign(root, words) };
+    const { token } = await ask.post("/api/auth/root-password", asked).catch((error: unknown) => {
+      if (!(error instanceof Refused && error.status === 404)) throw error;
+      throw new Error("This gateway is too old for that. It has to be updated first", { cause: error });
+    });
+    const byPassword = ask.with(token);
+    const mine = await sessionOfComputer(byPassword).catch((error: unknown) => {
+      console.warn("This computer keeps the session of the password:", error);
+      return byPassword;
+    });
+    // Something it asked with the session of before may have signed it out meanwhile.
+    this.options.store.set({ ...(this.#now ?? now), token: mine.token! });
+    await commit(mine).catch((error: unknown) => console.warn(NOT_IN_PLACE, error));
+    // The gateway sees now that the others have no session any more, and ends what they have open.
+    await this.read();
+    await this.#keepKeys(root, keys);
+  }
+
   /** With it the account opens without the password, so whoever finds a device open does not get one. */
   async recoveryCode({ password }: Params<"account/recovery_code">): Promise<{ code: string }> {
     const { ask, account, email } = this.#whole();
@@ -450,7 +487,9 @@ export class AccountClient {
       return await this.#signIn({ ask, email, keys });
     } catch (error) {
       if (error instanceof Refused && error.code === "INVALID_EMAIL_OR_PASSWORD")
-        throw new Error("Your password was changed. Sign in with the new one, and the passkey works again");
+        throw new Error(
+          "Your password was changed. Sign in with the new one, and the passkey works again. If you chose it by mail, that also takes your recovery code",
+        );
       throw error;
     }
   }
@@ -515,7 +554,7 @@ export class AccountClient {
 
   /** The password was right: opens the root key, or makes one for an account that has none. */
   async #enter(entering: Entering): Promise<SignedInAs> {
-    const { ask, account, keys } = entering;
+    const { ask, keys } = entering;
     const anchor = await anchorOf(ask).catch((error: unknown) => {
       if (error instanceof Refused && error.status === 404) return undefined;
       throw error;
@@ -524,15 +563,35 @@ export class AccountClient {
       const { privateKey: root, publicKey } = await createRoot();
       const wrappedRoot = await wrapRoot(root, await importWrapKey(keys.wrapKey));
       await ask.post("/api/keys/bootstrap", { rootPublicKey: publicKey, wrappedRoot });
-      const recoveryCode = await replaceRecovery(ask, account, root, undefined);
-      return { ...(await this.#join(entering, root, publicKey)), recoveryCode };
+      return await this.#joinWithCode(entering, root, { rootPublicKey: publicKey });
     }
     const root = await openAnchor(ask, keys, anchor);
     if (!root) {
       this.#pending = { state: "key-lost", ...entering };
       return { state: "key-lost" };
     }
+    // Without a recovery code it was cut off before it had one.
+    if (!anchor.recoveryWrappedRoot) return await this.#joinWithCode(entering, root, anchor);
     return await this.#join(entering, root, anchor.rootPublicKey);
+  }
+
+  /**
+   * With another recovery code. Only once this device is in: cut off before that, the code of before is still good, and
+   * after it the person is told that they have none.
+   */
+  async #joinWithCode(
+    entering: Entering,
+    root: string,
+    { rootPublicKey, recoveryWrappedRoot }: Pick<Anchor, "rootPublicKey" | "recoveryWrappedRoot">,
+  ): Promise<SignedInAs> {
+    const joined = await this.#join(entering, root, rootPublicKey);
+    try {
+      const { ask, account } = this.#signedIn();
+      return { ...joined, recoveryCode: await replaceRecovery(ask, account, root, recoveryWrappedRoot) };
+    } catch (error) {
+      console.warn("There is no new recovery code:", error);
+      return { ...joined, codeLost: true };
+    }
   }
 
   /** Makes this device one of the account. `keys`: of the password, if that was typed. */
@@ -771,8 +830,9 @@ async function reseal(ask: Ask, root: string, { wrapKey }: PasswordKeys, between
   await ask.post("/api/keys/wrapped-root/pending", { wrappedRoot, signature });
   await between?.();
   // The password is the new one now. Without this it opens the copy too, and whoever signs in next does it then.
-  await commit(ask).catch((error: unknown) => console.warn("The new copy of the root key is not in its place:", error));
+  await commit(ask).catch((error: unknown) => console.warn(NOT_IN_PLACE, error));
 }
+const NOT_IN_PLACE = "The new copy of the root key is not in its place:";
 /** The new copy takes the place of the old one. */
 const commit = (ask: Ask) => ask.post("/api/keys/wrapped-root/commit", {});
 
