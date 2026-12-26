@@ -16,7 +16,7 @@ gh workflow run release.yml -R Veynode/veynode -f for="Everybody (npm latest)" -
 
 Whatever is ticked, one approval is enough: **Review deployments** is there half a minute after the start, and what is approved then goes out by itself, in the right order, once all before it went well. When a check or a try fails, nobody gets anything. Only the number may be lost then, as npm gets the programs while they are still tried: raise it. Approve before that or after, as you like.
 
-The checks that ran when the commit was pushed count, so push first, and start the release when you like: it waits for them. The website, the app or the gateway alone take about a minute then. The program takes some seven, and most of that is npm, which takes minutes to show a package: with Prepare before, some two.
+The checks that ran when the commit was pushed, on Linux and on a Mac, count, so push first, and start the release when you like: it waits for them. The website, the app or the gateway alone take about a minute then. The program takes some seven, and most of that is npm, which takes minutes to show a package: with Prepare before, some two.
 
 A version is the one in `apps/node/package.json`: raise it, run `bun install`, which has it in `bun.lock` too, and push that first. [release.yml](.github/workflows/release.yml) packs it for every kind of computer with [scripts/release.ts](scripts/release.ts), installs and starts it on each, publishes it to npm, and makes the tag and the release on GitHub. npm is the only place it is kept: `install.sh` gets it from there too.
 

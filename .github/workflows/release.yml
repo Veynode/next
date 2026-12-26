@@ -115,43 +115,71 @@ jobs:
             fi
           done
 
-  # check.yml did the same on the same kind of computer when this commit was pushed: that counts. Without it, or when it
-  # failed, the checks run here.
-  checked:
+  # check.yml looks at each commit that is pushed, on Linux and on a Mac: that counts. What it did not do, or what failed
+  # there, is done here.
+  checks:
     needs: ready
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions: *looks
+    outputs:
+      mac: ${{ steps.push.outputs.mac }}
     steps:
       - name: Look at the checks of the push
-        id: before
+        id: push
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          while :; do
-            said=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=1" \
-              --jq '.workflow_runs[0] | .conclusion // .status // "none"') || said=unknown
-            echo "$said"
-            case $said in
-              success) echo passed=true >> "$GITHUB_OUTPUT"; break ;;
-              queued | in_progress | pending | requested | waiting) sleep 5 ;;
-              *) break ;;
-            esac
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=1"
+          until its=$(gh api "$runs" --jq '.workflow_runs[0] | "\(.status // "none") \(.id // "")"') && [[ $its == none* || $its == completed* ]]; do
+            sleep 5
           done
+          echo "$its"
+          if [ "${its%% *}" = none ]; then exit 0; fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/${its#* }/jobs" \
+            --jq '.jobs[] | select(.name == "check" or .name == "mac") | "\(.name)=\(.conclusion)"' | tee -a "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.before.outputs.passed != 'true'
+        if: steps.push.outputs.check != 'success'
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: steps.before.outputs.passed != 'true'
+        if: steps.push.outputs.check != 'success'
         with:
           bun-version-file: .tool-versions
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.before.outputs.passed != 'true'
+        if: steps.push.outputs.check != 'success'
         with:
           node-version: 24
       - run: bun install --frozen-lockfile
-        if: steps.before.outputs.passed != 'true'
+        if: steps.push.outputs.check != 'success'
       - run: bun run check
-        if: steps.before.outputs.passed != 'true'
+        if: steps.push.outputs.check != 'success'
+
+  test-mac:
+    needs: checks
+    # Only the program runs on one.
+    if: inputs.npm && needs.checks.outputs.mac != 'success'
+    runs-on: ${{ fromJSON(vars.MACS || '{}')[github.run_attempt] || 'macos-15' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .tool-versions
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - run: bun run test --only-failures
+
+  # One name for both, for BEFORE. A job that never got a computer is cancelled, not failed: so it is asked for by name.
+  checked:
+    needs: [checks, test-mac]
+    if: >-
+      ${{ !failure() && !cancelled() && needs.checks.result == 'success'
+      && (!inputs.npm || needs.checks.outputs.mac == 'success' || needs.test-mac.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "All is well"
 
   # Only what is for a Mac: some of its programs are built with what only Apple has, and Macs are few and cost. GitHub
   # often has none free: again.yml then starts this once more, on the Mac that the variable MACS names for that attempt,
@@ -176,8 +204,6 @@ jobs:
         with:
           path: node_modules/.cache/screen-relay
           key: engines-mac-${{ hashFiles('scripts/build-screen-relay.ts') }}
-      # All else that `checked` looked at is the same on a Mac.
-      - run: bun run test --only-failures
       # Also in a trial, as a release may take what that has packed.
       - name: Certificate
         env:
