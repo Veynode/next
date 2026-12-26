@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, uti
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { desktopEntry, giveIcon, placeApp, placed, placedApp, removePlaced } from "./app-place";
+import { desktopEntry, giveIcon, placeApp, placed, placedApp, removePlaced, takeName } from "./app-place";
 
 let folder: string;
 beforeEach(() => void (folder = mkdtempSync(join(tmpdir(), "vn-place-"))));
@@ -28,16 +28,23 @@ test.skipIf(process.platform !== "darwin")("the app keeps its place, and leaves 
   await place("1.0.0");
   const next = join(apps, "Veynode Next.app");
   expect([placed(apps), placedApp(apps, "1.0.0"), placedApp(apps, "2.0.0")]).toEqual([next, next, undefined]);
-  // A name that is free now does not move it: the Dock would lose it.
-  rmSync(old, { recursive: true });
+  await takeName(apps, others);
+  expect(placed(apps)).toBe(next);
   writeFileSync(join(starter, "main.js"), "2");
   await place("2.0.0");
   expect([placed(apps), placedApp(apps, "2.0.0")]).toEqual([next, next]);
   expect(readFileSync(join(next, "Contents/Resources/app/main.js"), "utf8")).toBe("2");
 
-  mkdirSync(join(apps, "Veynode.app"));
+  // Once the other one is gone the name is free.
+  rmSync(old, { recursive: true });
+  await takeName(apps, others);
+  const named = join(apps, "Veynode.app");
+  expect([placed(apps), existsSync(next)]).toEqual([named, false]);
+  expect(readFileSync(join(named, "Contents/Info.plist"), "utf8")).toContain("<string>Veynode</string>");
+
+  mkdirSync(next);
   await removePlaced(apps);
-  expect([existsSync(next), existsSync(join(apps, "Veynode.app"))]).toEqual([false, true]);
+  expect([existsSync(named), existsSync(next)]).toEqual([false, true]);
 });
 
 test("an app that is there gets the icon of a newer Veynode, and is left alone when it has it", async () => {
