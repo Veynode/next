@@ -3,6 +3,7 @@ import { Spinner } from "@veynode/ui"
 import { useState } from "react"
 
 import { unsent } from "../../data/unsent"
+import { addScreen } from "./add-screen"
 import { Choice, Group, useWork } from "./Choice"
 import { windowsQuery } from "./queries"
 import type { ChatBeside, OpenDesktop } from "./shortcuts"
@@ -16,9 +17,7 @@ export function ContextChoices({ desktop, chat, close }: Props) {
     close()
     chat.show()
   })
-  const add = (made: Blob, name: string, from?: DOMRect) =>
-    unsent.addMade(chat.id, new File([made], name, { type: made.type }), from)
-  const screen = async () => add(await chat.picture(), "Screen.jpg", chat.place())
+  const add = (made: Blob, name: string) => unsent.addMade(chat.id, new File([made], name, { type: made.type }))
   // As a file, and not among the person's own words: somebody else may have written it.
   const copied = async () => {
     const text = await desktop.clipboard()
@@ -42,7 +41,7 @@ export function ContextChoices({ desktop, chat, close }: Props) {
     )
   return (
     <Group title="Add to Context">
-      <Choice name="Whole screen" hint="A picture of it" disabled={busy} onClick={() => act(screen)} />
+      <Choice name="Whole screen" hint="A picture of it" disabled={busy} onClick={() => act(() => addScreen(chat))} />
       {chat.windows && <Choice name="One window" hint="Choose which" disabled={busy} onClick={() => setPicks(true)} />}
       <Choice name="Copied text" hint={`What ${desktop.name} copied`} disabled={busy} onClick={() => act(copied)} />
     </Group>

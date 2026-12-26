@@ -55,8 +55,8 @@ function InTab({ session, place, isOther = false }: { session: Session; place: P
           title: isInGlobal || isOther ? undefined : place.name,
           agentWorks: hasAgent && works && !asks,
           onlyWatches: isWatched && !asks,
-          chat: hasAgent ? { id: session.id, show: talk.show } : undefined,
         }}
+        chat={hasAgent ? { id: session.id, show: talk.show } : undefined}
         notice={
           asks && (
             // Beside the conversation the person sees how it goes on.

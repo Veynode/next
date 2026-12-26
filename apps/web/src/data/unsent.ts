@@ -21,8 +21,13 @@ const keptAtom = atom<ReadonlyMap<string, Unsent>>(new Map())
 const store = getDefaultStore()
 const clears = new Set<() => void>()
 
-/** Where on the screen something was that is added: a place that shows the same as its picture, or a point. */
-export type AddedFrom = { x: number; y: number } | { x: number; y: number; width: number; height: number }
+/**
+ * Where on the screen something was that is added: a place that shows the same as its picture, or a point. `leads`: the
+ * person goes to the composer with it, also on a phone.
+ */
+export type AddedFrom =
+  | { x: number; y: number }
+  | { x: number; y: number; width: number; height: number; leads?: boolean }
 type OnAdded = (chat: string, one: Attachment, from: AddedFrom | undefined) => void
 const listeners = new Set<OnAdded>()
 

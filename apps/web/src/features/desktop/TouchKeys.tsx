@@ -4,7 +4,8 @@ import { useAtomValue } from "jotai"
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CornerDownLeft, Delete, KeyboardIcon } from "lucide-react"
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react"
 
-import { pressKeys, recentShortcutsAtom } from "./shortcuts"
+import { fingerEnds } from "../../shell/finger-ends"
+import { codesOf, pressKeys, recentShortcutsAtom } from "./shortcuts"
 
 type Key = { code: string; name: string; label: ReactNode; holds?: true }
 
@@ -35,16 +36,98 @@ const keysOf = (system: DesktopSystem): Key[] => [
   { code: "Backspace", name: "Backspace", label: <Delete /> },
 ]
 
+/** A finger that stays so long holds the key. Before, it may be about to push the row. */
+const HOLD_MS = 250
+
+type HeldKeyProps = {
+  /** What a finger that stays holds down. Undefined: nothing can be held. */
+  codes: readonly string[] | undefined
+  onDown: (codes: readonly string[]) => () => void
+  onTap: () => void
+  held?: boolean
+  className?: string
+  name?: string
+  holds?: boolean | undefined
+  children: ReactNode
+}
+
+/** A key that is pressed by a tap, and is down there for as long as a finger stays on it. */
+function HeldKey({ codes, onDown, onTap, held = false, className, name, holds, children }: HeldKeyProps) {
+  const cap = useRef<HTMLButtonElement>(null)
+  /** Has the finger that is on it hold the key, or lets it go. */
+  const finger = useRef<{ id: number; timer: ReturnType<typeof setTimeout>; up?: () => void }>(undefined)
+  /** The click after that is none. */
+  const wasHeld = useRef(false)
+  const leave = () => {
+    const last = finger.current
+    finger.current = undefined
+    clearTimeout(last?.timer)
+    last?.up?.()
+  }
+  useEffect(() => {
+    const el = cap.current
+    if (!el) return
+    const ends = fingerEnds([el], (id) => void (finger.current?.id === id && leave()))
+    const down = (e: PointerEvent) => ends.down(e)
+    // The row stays where it is under a finger that holds a key.
+    const move = (e: TouchEvent) => void (finger.current?.up && e.cancelable && e.preventDefault())
+    // A phone does not always say that the app has gone.
+    const hidden = () => void (document.hidden && leave())
+    el.addEventListener("pointerdown", down)
+    el.addEventListener("touchmove", move, { passive: false })
+    document.addEventListener("visibilitychange", hidden)
+    return () => {
+      ends.end()
+      el.removeEventListener("pointerdown", down)
+      el.removeEventListener("touchmove", move)
+      document.removeEventListener("visibilitychange", hidden)
+      leave()
+    }
+  }, [])
+  return (
+    <Keycap
+      ref={cap}
+      held={held}
+      className={`[-webkit-touch-callout:none] ${className ?? ""}`}
+      aria-label={name}
+      aria-pressed={holds && held}
+      // The field keeps the keyboard. Not on pointerdown: then WebKit has no click after a touch.
+      onMouseDown={(e) => e.preventDefault()}
+      onContextMenu={(e) => e.preventDefault()}
+      onPointerDown={(e) => {
+        wasHeld.current = false
+        if (!codes || e.button !== 0) return
+        leave()
+        const timer = setTimeout(() => {
+          if (!finger.current) return
+          wasHeld.current = true
+          finger.current.up = onDown(codes)
+        }, HOLD_MS)
+        finger.current = { id: e.pointerId, timer }
+      }}
+      onClick={(e) => {
+        // A keyboard or a screen reader clicks without a finger.
+        if (wasHeld.current && e.detail !== 0) return
+        onTap()
+      }}
+    >
+      {children}
+    </Keycap>
+  )
+}
+
 type TouchKeysProps = {
   system: DesktopSystem
   held: readonly string[]
   onHold: (code: string) => void
   onPress: (codes: readonly string[]) => void
+  /** They are down until what it returns is called. */
+  onDown: (codes: readonly string[]) => () => void
   onKeyboard: () => void
 }
 
 /** A row under the picture, or a column beside it on a phone on its side. After the keys come the last shortcuts. */
-export function TouchKeys({ system, held, onHold, onPress, onKeyboard }: TouchKeysProps) {
+export function TouchKeys({ system, held, onHold, onPress, onDown, onKeyboard }: TouchKeysProps) {
   const recent = useAtomValue(recentShortcutsAtom)
   const strip = useRef<HTMLDivElement>(null)
   /** Whether there are more keys on each side: there the row fades. */
@@ -83,29 +166,31 @@ export function TouchKeys({ system, held, onHold, onPress, onKeyboard }: TouchKe
         }
       >
         {keysOf(system).map(({ code, name, label, holds }) => (
-          <Keycap
+          <HeldKey
             key={code}
+            codes={[code]}
+            onDown={onDown}
+            onTap={() => (holds ? onHold(code) : onPress([code]))}
             held={held.includes(code)}
             className="sideways:w-12"
-            aria-label={name}
-            aria-pressed={holds && held.includes(code)}
-            // The field keeps the keyboard. Not on pointerdown: then WebKit has no click after a touch.
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => (holds ? onHold(code) : onPress([code]))}
+            name={name}
+            holds={holds}
           >
             {label}
-          </Keycap>
+          </HeldKey>
         ))}
         {recent.map(({ name, [system]: keys }) =>
           keys === undefined ? undefined : (
-            <Keycap
+            <HeldKey
               key={name}
+              // What comes in steps cannot be held.
+              codes={keys.includes(" ") ? undefined : codesOf(keys)}
+              onDown={onDown}
+              onTap={() => pressKeys(keys, onPress)}
               className="px-3 sideways:hidden"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => pressKeys(keys, onPress)}
             >
               {name}
-            </Keycap>
+            </HeldKey>
           ),
         )}
       </div>

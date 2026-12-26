@@ -33,3 +33,19 @@ export function lookAt(frame: Size, picture: Size, at: Place, scale: number, las
     top: corner(frame.height, picture.height, at.y, last?.top),
   }
 }
+
+export type Box = { x: number; y: number; width: number; height: number }
+
+/** What of the picture is seen: `part` in px of its own, and `place` in px of the frame. Without a view all of it is. */
+export function seenOf(frame: Size, picture: Size, view: View | undefined): { part: Box; place: Box } {
+  const scale = view?.scale ?? wholeScale(frame, picture)
+  const along = (room: number, length: number, corner = (room - length * scale) / 2) => {
+    const from = Math.max(0, corner)
+    return { from, size: Math.min(room, corner + length * scale) - from, start: (from - corner) / scale }
+  }
+  const [x, y] = [along(frame.width, picture.width, view?.left), along(frame.height, picture.height, view?.top)]
+  return {
+    part: { x: x.start, y: y.start, width: x.size / scale, height: y.size / scale },
+    place: { x: x.from, y: y.from, width: x.size, height: y.size },
+  }
+}

@@ -15,6 +15,9 @@ const STILL_PX = 6
 const TWICE_MS = 500
 const TWICE_PX = 40
 
+/** A key that is held repeats so often, as on a keyboard. */
+const REPEAT_MS = 80
+
 const pressed: Record<number, number> = { 0: 1, 1: 2, 2: 3 }
 /**
  * What a Mac does when three fingers go there on its own trackpad, as the arrow that does it with Control: all windows,
@@ -40,7 +43,7 @@ export type Stream = "opening" | "live" | "paused"
  * them do what they do on its own, and do not drag. `onPoint`: where the pointer is now. `onDrag`: a finger holds the
  * button, or lets it go. `onLeave`: the keys are to be this page's again. What it returns is for what
  * is on the page: `hold` keeps a key down until the next key or click, which it is for, `press` presses some together,
- * and `roll` scrolls by px, as a finger does. `stream`: only a live one tells the computer.
+ * `keepDown` has them down until what it returns is called, as a finger on a real key does, and `roll` scrolls by px, as a finger does. `stream`: only a live one tells the computer.
  */
 export function useHands({
   canvas,
@@ -70,6 +73,7 @@ export function useHands({
   held: readonly string[]
   hold: (code: string) => void
   press: (codes: readonly string[]) => void
+  keepDown: (codes: readonly string[]) => () => void
   roll: (x: number, y: number) => void
 } {
   const at = useRef<Place>({ x: 0.5, y: 0.5 })
@@ -86,6 +90,10 @@ export function useHands({
     holding.current = codes
     setHeld(codes)
   }
+  /** Under a finger, each with what repeats it. */
+  const [under, setUnder] = useState<readonly (readonly string[])[]>([])
+  const fingersOn = useRef(new Map<readonly string[], ReturnType<typeof setInterval> | undefined>())
+  const showUnder = () => setUnder([...fingersOn.current.keys()])
   const key = (code: string, down: boolean) => send({ type: "key", down, key: KEYS[code]! })
   const letGo = () => {
     if (holding.current.length === 0) return
@@ -106,10 +114,33 @@ export function useHands({
     key(code, !isHeld)
     keep(isHeld ? holding.current.filter((one) => one !== code) : [...holding.current, code])
   }
+  const keepDown = (codes: readonly string[]) => {
+    const last = codes.at(-1)
+    if (last === undefined || !lost.counts(live)) return () => {}
+    // From now on they are the finger's.
+    keep(holding.current.filter((code) => !codes.includes(code)))
+    for (const code of codes) key(code, true)
+    const own = [...codes]
+    const again = () => {
+      for (const down of tellsOf({ repeat: true, metaKey: false }, false, system)) key(last, down)
+    }
+    fingersOn.current.set(own, isModifier(last) ? undefined : setInterval(again, REPEAT_MS))
+    showUnder()
+    return () => {
+      // The computer may have let go of all by then.
+      if (!fingersOn.current.has(own)) return
+      clearInterval(fingersOn.current.get(own))
+      fingersOn.current.delete(own)
+      showUnder()
+      for (const code of own.toReversed()) key(code, false)
+      if (!isModifier(last)) letGo()
+    }
+  }
   const type = (text: string) => {
     if (!lost.counts(live)) return
     // As a key and not as a character: only a key goes together with the ones that are held.
-    const code = holding.current.length > 0 ? codeOf(text) : undefined
+    const isHeld = holding.current.length > 0 || [...fingersOn.current.keys()].flat().some(isModifier)
+    const code = isHeld ? codeOf(text) : undefined
     if (code) return press([code])
     letGo()
     for (const character of text) send({ type: "text", character: character.codePointAt(0)! })
@@ -118,6 +149,10 @@ export function useHands({
     send({ type: "release" })
     modifiers.released()
     if (holding.current.length > 0) keep([])
+    if (fingersOn.current.size === 0) return
+    for (const timer of fingersOn.current.values()) clearInterval(timer)
+    fingersOn.current.clear()
+    showUnder()
   }
   const scrollBy = (x: number, y: number, notch: number) => {
     for (const [axis, by] of [["x", x] as const, ["y", y] as const]) {
@@ -413,5 +448,5 @@ export function useHands({
       blur()
     }
   }, [active, system, field, lost, modifiers])
-  return { held, hold, press, roll }
+  return { held: [...held, ...under.flat()], hold, press, keepDown, roll }
 }

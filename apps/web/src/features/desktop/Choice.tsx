@@ -32,7 +32,11 @@ export function useWork(done: () => void) {
   const [busy, setBusy] = useState(false)
   const act = (work: () => Promise<unknown>) => {
     setBusy(true)
-    work().then(done, (error: Error) => {
+    const ended = () => {
+      setBusy(false)
+      done()
+    }
+    work().then(ended, (error: Error) => {
       setBusy(false)
       // The browser's own words are for programmers. Only the clipboard has any here.
       toast.error(error instanceof DOMException ? "This browser does not let Veynode use the clipboard" : error.message)

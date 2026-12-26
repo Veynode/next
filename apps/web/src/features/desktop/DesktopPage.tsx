@@ -1,7 +1,7 @@
 import { usePage } from "@veynode/navigation/react"
 import { Sticker } from "@veynode/ui"
 
-import { useNode, useNodes } from "../../data/node"
+import { useAnySession, useNode, useNodes } from "../../data/node"
 import { placeKey } from "../../data/nodes"
 import { sessionPages, useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
@@ -22,6 +22,8 @@ export function DesktopPage() {
   const { places } = useNodes()
   const place = places.find((one) => placeKey(one) === entry.params.computerId)
   const navigator = useAppNavigator()
+  const { sessionId } = entry.params
+  const hasAgent = useAnySession(sessionId ?? "")?.agent !== undefined
   /** Its agent wants the person to do something there. */
   const asks = place && asksOnScreen(place.view, entry.params.sessionId)
   // No button leads here then, but an address may.
@@ -57,6 +59,7 @@ export function DesktopPage() {
               />
             )
           }
+          chat={sessionId !== undefined && hasAgent ? { id: sessionId, show: goBack } : undefined}
           onBack={backTo && goBack}
         />
       ) : status === "online" ? (

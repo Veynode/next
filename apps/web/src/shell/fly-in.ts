@@ -8,6 +8,8 @@ import { type AddedFrom, unsent } from "../data/unsent"
 const DRAWN_MS = 2000
 /** As long and as curved as from another app: apps/node/src/main/window/flight.ts. */
 const FLY_MS = 380
+/** On a phone the page has just changed as well, and the eye has to find it first. */
+const LEAD_MS = 750
 const CURVES = {
   size: "cubic-bezier(.3, .7, .1, 1)",
   left: "cubic-bezier(.45, 0, .2, 1)",
@@ -95,7 +97,7 @@ function raise(what: HTMLElement, box: Pick<DOMRect, "x" | "y" | "width" | "heig
 const pictureIn = ({ content, pictures }: Attachment) => (content.type === "image" ? content : pictures?.[0])
 
 /** What was just added goes from where it was into its card. */
-async function flyIn(chat: string, one: Attachment, from: AddedFrom | undefined): Promise<void> {
+async function flyIn(chat: string, one: Attachment, from: AddedFrom | undefined, ms: number): Promise<void> {
   const picture = pictureIn(one)
   let what: HTMLElement | undefined
   let sky: HTMLElement | undefined
@@ -145,7 +147,7 @@ async function flyIn(chat: string, one: Attachment, from: AddedFrom | undefined)
     const { style } = what
     const go = (names: ("left" | "top" | "width" | "height" | "borderRadius")[], to: string[], easing: string) =>
       what!.animate(Object.fromEntries(names.map((name, i) => [name, [style[name], to[i]!]])), {
-        ...{ duration: FLY_MS, easing, fill: "forwards" },
+        ...{ duration: ms, easing, fill: "forwards" },
       }).finished
     // Apart, so that it goes in a curve: first it gets small, and then it falls into its place.
     await Promise.all([
@@ -161,15 +163,15 @@ async function flyIn(chat: string, one: Attachment, from: AddedFrom | undefined)
 
 /**
  * Whatever a part of the app adds to a composer flies there: from where it says, or from where the person pressed.
- * Not on a phone, `wide` false: it shows one page at a time, and the composer is often on another one.
+ * On a phone, `wide` false, only what `leads` there: it shows one page at a time, and the composer is often on another one.
  */
 export function useFlyIn(wide: boolean) {
   useEffect(() => {
-    if (!wide) return
     let pressed: { x: number; y: number; at: number } | undefined
     const press = ({ clientX: x, clientY: y }: PointerEvent) => void (pressed = { x, y, at: performance.now() })
     window.addEventListener("pointerdown", press, true)
     const unlisten = unsent.onAdded((chat, one, from) => {
+      if (!wide && !(from && "leads" in from && from.leads)) return
       if (document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return
       // A press in an App or in a page is not heard here.
       const { activeElement } = document
@@ -182,7 +184,7 @@ export function useFlyIn(wide: boolean) {
           x: last.x + ("width" in last ? last.width / 2 : 0),
           y: last.y + ("height" in last ? last.height / 2 : 0),
         })
-      flyIn(chat, one, start).catch(() => {})
+      flyIn(chat, one, start, wide ? FLY_MS : LEAD_MS).catch(() => {})
     })
     return () => {
       window.removeEventListener("pointerdown", press, true)

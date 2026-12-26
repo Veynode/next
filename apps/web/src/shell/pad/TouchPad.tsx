@@ -23,7 +23,9 @@ export function TouchPad({ ref, drags }: TouchPadProps) {
   const move = (e: PointerEvent) => {
     if (!found && Math.hypot(e.clientX - from.current.x, e.clientY - from.current.y) > FOUND_PX) setFound(true)
   }
-  const button = "absolute bottom-0 grid h-14 w-1/2 place-items-center"
+  // Beside a keyboard that leaves little, all of what is left is for the pointer.
+  const button =
+    "absolute bottom-0 grid h-14 w-1/2 place-items-center in-data-stack-keyboard:[@container_desk_(max-height:480px)]:hidden"
   return (
     <div
       ref={ref}
@@ -32,7 +34,7 @@ export function TouchPad({ ref, drags }: TouchPadProps) {
       aria-label="Trackpad"
       onPointerDown={down}
       onPointerMove={move}
-      className="relative mx-3 mt-2.5 hidden min-h-0 flex-1 touch-none overflow-hidden text-xs text-muted-foreground select-none [-webkit-touch-callout:none] pointer-coarse:block sideways:hidden"
+      className="relative mx-3 mt-2.5 hidden min-h-0 flex-1 touch-none overflow-hidden text-xs text-muted-foreground select-none [-webkit-touch-callout:none] pointer-coarse:block sideways:hidden in-data-stack-keyboard:[@container_desk_(max-height:480px)]:after:hidden! in-data-stack-keyboard:[@container_desk_(max-height:360px)]:invisible"
     >
       {drags && <span className="pointer-events-none absolute inset-x-0 top-3.5 text-center">Move to drag</span>}
       {!found && !drags && (

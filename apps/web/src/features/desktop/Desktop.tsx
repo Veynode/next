@@ -2,8 +2,9 @@ import { useQuery } from "@tanstack/react-query"
 import { usePage } from "@veynode/navigation/react"
 import type { DesktopShown } from "@veynode/protocol"
 import { Button, Notice, Picker, Spinner } from "@veynode/ui"
-import { useSetAtom } from "jotai"
+import { useAtomValue, useSetAtom } from "jotai"
 import {
+  CameraIcon,
   ChevronLeft,
   CircleQuestionMarkIcon,
   ClipboardIcon,
@@ -12,7 +13,7 @@ import {
   MinimizeIcon,
   MonitorIcon,
 } from "lucide-react"
-import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
+import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 
 import type { Place } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
@@ -25,10 +26,12 @@ import { LeaveHint, ZoomHint } from "../../shell/pad/hints"
 import { Pointer, type Shape } from "../../shell/pad/Pointer"
 import { TouchPad } from "../../shell/pad/TouchPad"
 import { useView } from "../../shell/pad/use-view"
-import { type Size, type View, wholeScale } from "../../shell/pad/view"
+import { seenOf, type Size, type View, wholeScale } from "../../shell/pad/view"
 import { newsOf } from "../../shell/reach"
 import { isMac, written } from "../../shell/shortcuts"
 import { useIsVisible } from "../../shell/use-visible"
+import { addScreen } from "./add-screen"
+import { useWork } from "./Choice"
 import { FullScreenBar } from "./FullScreenBar"
 import { cssOf, shapeOf } from "./pointer-shape"
 import { type DesktopScreen, openScreen } from "./screen"
@@ -54,6 +57,7 @@ const GROUP = "flex w-fit rounded-lg bg-muted [&>:not([data-on])]:bg-transparent
 export function Desktop({
   place,
   beside,
+  chat,
   notice,
   onBack,
 }: {
@@ -65,9 +69,9 @@ export function Desktop({
     agentWorks: boolean
     /** It came up because the agent used it: control would keep all agents from it, so the person has to want that. */
     onlyWatches: boolean
-    /** What takes a picture of the screen along with the next words. A terminal has nobody to tell. */
-    chat: Pick<ChatBeside, "id" | "show"> | undefined
   }
+  /** What takes a picture of the screen along with the next words. A terminal has nobody to tell. */
+  chat: Pick<ChatBeside, "id" | "show"> | undefined
   /** Between the title and the screen, which a keyboard does not cover. */
   notice?: ReactNode
   onBack: (() => void) | undefined
@@ -121,6 +125,9 @@ export function Desktop({
   const [attempt, setAttempt] = useState(0)
   // With an error there is no button any more, for the microphone neither.
   const active = control && shown && online && error === undefined
+  /** It looks so, also while the page slides away or is under another one: nothing is to jump then. */
+  const [looksActive, setLooksActive] = useState(active)
+  if (isSeen && looksActive !== active) setLooksActive(active)
   const agentUses = computerUsers(place).some((user) => !user.isBlocked)
   const { stop, isStopping } = useStopComputerUse(place)
   const navigator = useAppNavigator()
@@ -128,6 +135,39 @@ export function Desktop({
   const hear = useEffectEvent(onSound)
 
   const full = useFullScreen(isOpen && shown && error === undefined)
+
+  /** The canvas is as large as the frame, with the whole picture in the middle. */
+  const show = (box: Size, view: View | undefined) => {
+    const picture = canvas.current
+    if (!picture) return
+    if (!view) return void (picture.style.transform = "")
+    const whole = wholeScale(box, picture)
+    const by = view.scale / whole
+    const [emptyX, emptyY] = [box.width - picture.width * whole, box.height - picture.height * whole]
+    picture.style.transform = `translate(${view.left - (emptyX / 2) * by}px, ${view.top - (emptyY / 2) * by}px) scale(${by})`
+  }
+  // The keyboard takes from the trackpad and not from the picture, which has its share of the height there is without it.
+  useLayoutEffect(() => {
+    const el = root.current
+    if (!el) return
+    const room = { width: 0, height: 0 }
+    const observer = new ResizeObserver(() => {
+      const { clientWidth: width, clientHeight: height } = el
+      if (width === room.width && height <= room.height) return
+      Object.assign(room, { width, height })
+      el.style.setProperty("--room", `${height}px`)
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [error, online, shown])
+  const view = useView({ frame, picture: canvas, pointer, active: looksActive, show })
+  /** The display of the last picture. */
+  const pictured = useRef<string>(undefined)
+  const lookAnew = useEffectEvent((of: string | undefined) => {
+    // How far the person had gone into the other one means nothing here.
+    if (pictured.current !== undefined && pictured.current !== of) view.whole()
+    pictured.current = of
+  })
 
   // The engine needs the same permissions, and only says that it could not start.
   const { data: use } = useQuery({ ...computerUseQuery(place), enabled: error !== undefined && online })
@@ -149,6 +189,7 @@ export function Desktop({
     // Unseen it would go on in both computers. The last picture stays until the next one.
     if (!online || !isSeen || !canvas.current) return
     const picture = canvas.current
+    let shows: string | undefined
     const one = openScreen(
       there.desktop,
       picture,
@@ -158,6 +199,7 @@ export function Desktop({
           setShown(true)
           setStream("live")
           setRatio(picture.width / picture.height)
+          lookAnew(shows)
         },
         paused: () => setStream("paused"),
         cursor: (cursor) => {
@@ -165,7 +207,10 @@ export function Desktop({
           setPointerShape(shape)
           if (control) picture.style.cursor = cssOf(shape)
         },
-        opened: setFacts,
+        opened: (there) => {
+          shows = there.display
+          setFacts(there)
+        },
         audio: setAudio,
         sound: hear,
         closed: (end) => {
@@ -195,18 +240,7 @@ export function Desktop({
     if (takesKeys && matchMedia("(pointer: fine)").matches) field.current?.focus({ preventScroll: true })
   }, [active, isTab])
 
-  /** The canvas is as large as the frame, with the whole picture in the middle. */
-  const show = (box: Size, view: View | undefined) => {
-    const picture = canvas.current
-    if (!picture) return
-    if (!view) return void (picture.style.transform = "")
-    const whole = wholeScale(box, picture)
-    const by = view.scale / whole
-    const [emptyX, emptyY] = [box.width - picture.width * whole, box.height - picture.height * whole]
-    picture.style.transform = `translate(${view.left - (emptyX / 2) * by}px, ${view.top - (emptyY / 2) * by}px) scale(${by})`
-  }
-  const view = useView({ frame, picture: canvas, pointer, active, show })
-  const { held, hold, press, roll } = useHands({
+  const { held, hold, press, keepDown, roll } = useHands({
     canvas,
     pad,
     field,
@@ -226,8 +260,16 @@ export function Desktop({
   // The shortcuts are a dialog over this page, which only knows what is open.
   const setOpenDesktop = useSetAtom(openDesktopAtom)
   const pressThere = useEffectEvent(press)
-  const chatId = beside?.chat?.id
-  const showChat = useEffectEvent(() => beside?.chat?.show())
+  const chatId = chat?.id
+  const goToChat = () => {
+    // The picture covers it then.
+    if (full.on) full.toggle()
+    chat?.show()
+  }
+  const showChat = useEffectEvent(goToChat)
+  const viewNow = useEffectEvent(() => view.now())
+  const openChat = useAtomValue(openDesktopAtom)?.chat
+  const { busy: isAdding, act: add } = useWork(goToChat)
   const hasWindows = facts?.windows === true
   useEffect(() => {
     if (!active) return
@@ -252,17 +294,11 @@ export function Desktop({
                 return picture
               },
               windows: hasWindows ? async () => await opened().windows() : undefined,
-              place: () => {
-                const [seen, picture] = [frame.current?.getBoundingClientRect(), canvas.current]
-                if (!seen || !picture) return undefined
-                const by = wholeScale(seen, picture)
-                const [width, height] = [picture.width * by, picture.height * by]
-                return new DOMRect(
-                  seen.x + (seen.width - width) / 2,
-                  seen.y + (seen.height - height) / 2,
-                  width,
-                  height,
-                )
+              seen: () => {
+                const [box, picture] = [frame.current?.getBoundingClientRect(), canvas.current]
+                if (!box || !picture) return undefined
+                const { part, place } = seenOf(box, picture, viewNow())
+                return { part, place: { ...place, x: box.x + place.x, y: box.y + place.y } }
               },
               capture: async (window) => await opened().capture(window),
             },
@@ -271,13 +307,14 @@ export function Desktop({
     return () => setOpenDesktop((now) => (now === own ? undefined : now))
   }, [active, name, system, chatId, hasWindows, setOpenDesktop])
 
-  const tool = (label: string, icon: ReactNode, onClick: () => void) => (
+  const tool = (label: string, icon: ReactNode, onClick: () => void, disabled = false) => (
     <Button
       variant="secondary"
       size="icon"
       className="flex-none [--control:40px]"
       aria-label={label}
       title={label}
+      disabled={disabled}
       // The field keeps the keyboard.
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
@@ -328,7 +365,7 @@ export function Desktop({
       </>
     )
   const { displays = [], display: shownDisplay } = facts ?? {}
-  const tools = active && (
+  const tools = looksActive && (
     <>
       <span className="hidden self-center px-1 text-xs whitespace-nowrap text-muted-foreground group-has-[textarea:focus]/screen:pointer-fine:block">
         {leaving} to leave
@@ -359,10 +396,20 @@ export function Desktop({
           <MonitorIcon />
         </Picker>
       )}
+      {chat &&
+        tool(
+          "Add a picture to Context",
+          <CameraIcon />,
+          () => {
+            if (openChat?.id === chat.id) add(() => addScreen(openChat, true))
+          },
+          isAdding,
+        )}
     </>
   )
-  const shortcuts = active && tool("Shortcuts", <CommandIcon />, () => navigator.openOverlay("desktop-shortcuts"))
-  const clipboard = active && tool("Clipboard", <ClipboardIcon />, () => navigator.openOverlay("desktop-clipboard"))
+  const shortcuts = looksActive && tool("Shortcuts", <CommandIcon />, () => navigator.openOverlay("desktop-shortcuts"))
+  const clipboard =
+    looksActive && tool("Clipboard", <ClipboardIcon />, () => navigator.openOverlay("desktop-clipboard"))
   const toggleFull = () => {
     full.toggle()
     // Where the keys went may be gone with the chat.
@@ -392,7 +439,7 @@ export function Desktop({
       data-stack-keep-keyboard=""
       // On a phone on its side the rest of the app makes room: see app.css.
       data-remote-screen={full.on ? "full" : ""}
-      className={`group/screen relative flex min-h-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)] sideways:bg-black sideways:pb-0 ${
+      className={`group/screen @container-[size]/desk relative flex min-h-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)] sideways:bg-black sideways:pb-0 ${
         full.on ? "bg-black" : ""
       }`}
     >
@@ -422,8 +469,8 @@ export function Desktop({
         ref={frame}
         className={`relative min-h-0 flex-1 overflow-clip [-webkit-touch-callout:none] select-none pointer-coarse:m-0 ${full.on ? "" : "mx-3 my-2"} ${
           // The trackpad gets the rest.
-          active
-            ? "pointer-coarse:aspect-(--picture) pointer-coarse:max-h-[60%] pointer-coarse:flex-none sideways:aspect-auto sideways:max-h-none sideways:flex-1"
+          looksActive
+            ? "pointer-coarse:aspect-(--picture) pointer-coarse:w-full pointer-coarse:max-h-[calc(var(--room,100%)*0.6)] pointer-coarse:flex-initial sideways:aspect-auto sideways:max-h-none sideways:flex-1"
             : ""
         }`}
         style={{ "--picture": ratio } as CSSProperties}
@@ -433,9 +480,9 @@ export function Desktop({
           aria-label={`Screen of ${name}`}
           className={`size-full origin-top-left object-contain ${shown ? "" : "invisible"} ${active ? "touch-none" : ""}`}
         />
-        {active && <Pointer ref={pointer} shape={pointerShape} drags={drags} />}
-        {active && shown && <ZoomHint />}
-        {active && full.on && <LeaveHint keys={leaving} />}
+        {looksActive && <Pointer ref={pointer} shape={pointerShape} drags={drags} />}
+        {looksActive && shown && <ZoomHint />}
+        {looksActive && full.on && <LeaveHint keys={leaving} />}
         {/* In the picture and not outside it: iOS moves the page to where the field is. */}
         <textarea
           ref={field}
@@ -487,8 +534,8 @@ export function Desktop({
           </Button>
         )}
       </Notice>
-      {active && (
-        <div className="hidden flex-none grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-3 pt-2.5 pointer-coarse:grid sideways:hidden">
+      {looksActive && (
+        <div className="hidden flex-none grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-3 pt-2.5 pointer-coarse:grid sideways:hidden in-data-stack-keyboard:[@container_desk_(max-height:480px)]:hidden">
           <div className={GROUP}>{tools}</div>
           <ScrollStick onScroll={roll} />
           <div className={`${GROUP} justify-self-end`}>
@@ -498,13 +545,14 @@ export function Desktop({
           </div>
         </div>
       )}
-      {active && <TouchPad ref={setPad} drags={drags} />}
-      {active && (
+      {looksActive && <TouchPad ref={setPad} drags={drags} />}
+      {looksActive && (
         <TouchKeys
           system={system}
           held={held}
           onHold={hold}
           onPress={press}
+          onDown={keepDown}
           onKeyboard={() => field.current?.focus({ preventScroll: true })}
         />
       )}

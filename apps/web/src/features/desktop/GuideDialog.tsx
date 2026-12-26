@@ -13,6 +13,7 @@ const WAYS: Way[] = [
   ["Right click", "Tap with two fingers, or press Right click"],
   ["Scroll", "Two fingers, or hold the ball and push it"],
   ["Zoom", "Pinch"],
+  ["Hold a key", "Keep the finger on it. A tap on ⌘, ctrl and the like holds it for the next key or click"],
 ]
 const DRAG: Way = ["Drag", "Hold Click and move, tap and move at once, or use three fingers"]
 /** What three fingers do depends on it. */

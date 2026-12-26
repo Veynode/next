@@ -70,6 +70,10 @@ export function useView({
       at.current = place
       if (view.current) draw(() => view.current!.scale)
     },
+    /** All of it is seen again, as for another picture. */
+    whole: () => {
+      if (view.current) draw(wholeScale)
+    },
     zoom: (by: number) => {
       if (view.current) draw(() => view.current!.scale * by)
     },

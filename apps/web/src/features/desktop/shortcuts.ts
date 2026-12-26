@@ -1,6 +1,7 @@
 import type { DesktopPicture, DesktopSystem, DesktopWindow } from "@veynode/protocol"
 import { atom } from "jotai"
 
+import type { Box } from "../../shell/pad/view"
 import { savedAtom } from "../../shell/use-saved"
 import { codeOf } from "./wire"
 
@@ -153,8 +154,8 @@ export type ChatBeside = {
   show: () => void
   /** Of all that is shown now. */
   picture: () => Promise<Blob>
-  /** Where on the screen it is shown. */
-  place: () => DOMRect | undefined
+  /** What of it is seen, in px of the picture, and where on this screen. All of it, unless it was made larger. */
+  seen: () => { part: Box; place: Box } | undefined
   /** Undefined: that computer takes no pictures of single windows. */
   windows: (() => Promise<DesktopWindow[]>) | undefined
   capture: (window: string) => Promise<DesktopPicture>

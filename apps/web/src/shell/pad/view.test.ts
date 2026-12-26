@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { fullScale, lookAt } from "./view"
+import { fullScale, lookAt, seenOf } from "./view"
 
 const frame = { width: 400, height: 800 }
 const picture = { width: 3200, height: 1600 }
@@ -20,4 +20,19 @@ test("the pointer stays where it is while the picture gets larger, and all of it
   const { scale, left, top } = lookAt(frame, picture, at, 0.75, first)
   expect([left + at.x * picture.width * scale, top + at.y * picture.height * scale]).toEqual([200, 400])
   expect(lookAt(frame, picture, at, 0, first)).toEqual({ scale: 0.125, left: 0, top: 300 })
+})
+
+test("what is seen of a picture is where it is drawn, and no more than the frame has", () => {
+  const [frame, picture] = [
+    { width: 400, height: 300 },
+    { width: 1600, height: 1000 },
+  ]
+  expect(seenOf(frame, picture, undefined)).toEqual({
+    part: { x: 0, y: 0, width: 1600, height: 1000 },
+    place: { x: 0, y: 25, width: 400, height: 250 },
+  })
+  expect(seenOf(frame, picture, { scale: 0.5, left: -100, top: -50 })).toEqual({
+    part: { x: 200, y: 100, width: 800, height: 600 },
+    place: { x: 0, y: 0, width: 400, height: 300 },
+  })
 })
