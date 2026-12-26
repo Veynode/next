@@ -430,8 +430,6 @@ export class Sessions {
     return this.#typeInTerminal(`Sign in to ${this.#nameOf(agent)}`, line, undefined, { signsInTo: agent });
   }
 
-  #nameOf(agent: string): string {
-    return this.#around.agents.find(agent)?.name ?? agent;
   /** Its own program updates it. A page where a chat is to begin with it then hears what that can be set to. */
   async update(agent: string): Promise<void> {
     await updateAgent(this.#programOf(agent));
@@ -467,6 +465,8 @@ export class Sessions {
     return `${line}\r`;
   }
 
+  #nameOf(agent: string): string {
+    return this.#around.agents.find(agent)?.name ?? agent;
   }
 
   /** A session that is a terminal, with a line typed into it. */
