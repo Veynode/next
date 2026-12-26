@@ -126,8 +126,8 @@ jobs:
           echo "New: ${kinds:-none}"
           echo "kinds=$kinds" >> "$GITHUB_OUTPUT"
 
-  # check.yml looks at each commit that is pushed, on Linux and on a Mac: that counts. What it did not do, or what failed
-  # there, is done here.
+  # check.yml looks at each commit that is pushed, on Linux and on a Mac: that counts. What it did not do on Linux, or
+  # what failed there, is done here.
   checks:
     needs: ready
     runs-on: ubuntu-24.04
@@ -166,29 +166,11 @@ jobs:
       - run: bun run check
         if: steps.push.outputs.check != 'success'
 
-  test-mac:
-    needs: checks
-    # Only the program runs on one.
-    if: inputs.npm && needs.checks.outputs.mac != 'success'
-    runs-on: ${{ fromJSON(vars.MACS || '{}')[github.run_attempt] || 'macos-15' }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .tool-versions
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      - run: bun install --frozen-lockfile
-      - run: bun run test --only-failures
-
-  # One name for both, for BEFORE. A job that never got a computer is cancelled, not failed: so it is asked for by name.
+  # The tests on a Mac are those of the push, on GitHub's own: none runs here for them. When GitHub had no Mac for that, the
+  # release goes out without; when they failed there, it does not.
   checked:
-    needs: [checks, test-mac]
-    if: >-
-      ${{ !failure() && !cancelled() && needs.checks.result == 'success'
-      && (!inputs.npm || needs.checks.outputs.mac == 'success' || needs.test-mac.result == 'success') }}
+    needs: checks
+    if: ${{ !inputs.npm || needs.checks.outputs.mac != 'failure' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
