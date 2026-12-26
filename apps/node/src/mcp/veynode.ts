@@ -18,6 +18,7 @@ import { plainText } from "../bench/plain-text";
 import type { Terminals } from "../bench/terminals";
 import { BROWSER_INSTRUCTIONS } from "./browser-tool";
 import { COMPUTER_INSTRUCTIONS, COMPUTER_RULES } from "./computer-tools";
+import { LIST_COMPUTERS } from "./screens";
 import { LIST_REMOTE_TOOLS, REMOTE_INSTRUCTIONS, USE_REMOTE_TOOL } from "./remote-tools";
 import { madeBy, type PageUser, siteOf } from "./page-gate";
 import { plainError, plainTarget } from "./plain-target";
@@ -85,7 +86,7 @@ const HAND_OVER = "hand_over";
 const OFFER_COMMAND = "offer_command";
 const ADD_SERVER = "add_server";
 const ADD_AGENT = "add_agent";
-/** Each asks the person itself for what needs their word, and does nothing before. */
+/** Each asks the person itself for what needs their word and does nothing before, or only names their computers. */
 export const ASKING_TOOLS = [
   HAND_OVER,
   OFFER_COMMAND,
@@ -98,6 +99,7 @@ export const ASKING_TOOLS = [
   SEND_TO_CHAT,
   SEND_LATER,
   SCHEDULE,
+  LIST_COMPUTERS,
   LIST_REMOTE_TOOLS,
   USE_REMOTE_TOOL,
 ];

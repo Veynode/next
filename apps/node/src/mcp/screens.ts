@@ -13,6 +13,8 @@ import { LIST_REMOTE_TOOLS } from "./remote-tools";
 import type { SecretPlaces } from "./secret";
 import { define, type OwnTool } from "./tool";
 
+export const LIST_COMPUTERS = "computer_list";
+
 /** Agents give up a call after a minute. Nothing may be done for it after that. */
 const CALL_MS = 55_000;
 
@@ -78,7 +80,7 @@ export class Screens {
     const { own, name, others, browser } = this.#options;
     const isAlone = others().length === 0;
     const list = define({
-      name: "computer_list",
+      name: LIST_COMPUTERS,
       title: "List computers",
       description:
         "The person's computers. The other computer_* tools use this one, or another one with its name as `computer`: " +
