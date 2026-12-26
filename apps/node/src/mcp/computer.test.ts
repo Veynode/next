@@ -319,21 +319,19 @@ test("the one who clicks has a pointer in its colour, until its turn ends", asyn
 
 test("there is no pointer over another window that covers the one it is in", async () => {
   const box = (x: number) => ({ x, y: 0, width: 800, height: 600 });
-  const notes = { id: "w-1", app_name: "Notes", visible: true, bounds: box(0) };
-  const front = { id: "w-2", app_name: "Mail", visible: true, is_focused: true };
-  const windows = (...all: unknown[]) => writeFileSync(join(folder, "windows"), JSON.stringify(all));
-  const type = () => computer.run(user("a"), { command: "press", args: { app: "Notes" }, acts: true });
-  windows(notes, { ...front, bounds: box(700) });
-  await type();
-  windows(notes, { ...front, bounds: box(100) });
-  await type();
-  windows({ ...notes, minimized: true });
-  await type();
-  windows({ ...notes, is_focused: true });
-  await type();
+  const front = { id: "w-0", app_name: "Mail", visible: true, is_focused: true, bounds: box(100) };
+  const beside = { id: "w-1", app_name: "Notes", visible: true, bounds: box(900) };
+  const under = { id: "w-2", app_name: "Maps", visible: true, bounds: box(0) };
+  const away = { id: "w-3", app_name: "Music", visible: true, minimized: true, bounds: box(900) };
+  writeFileSync(join(folder, "windows"), JSON.stringify([front, beside, under, away]));
+  const press = (app: string) => computer.run(user("a"), { command: "press", args: { app }, acts: true });
+  for (const app of ["Notes", "Maps", "Mail", "Music", "Notes"]) await press(app);
+  // It is watched from here on: the next one there does not wait for a look at all windows.
+  writeFileSync(join(folder, "windows"), JSON.stringify([{ ...beside, minimized: true }]));
+  await press("Notes");
   await computer.close();
   const onScreen = readFileSync(join(folder, "screen"), "utf8").trim().split("\n");
-  expect(onScreen).toEqual(["enable #d97757", "disable", "enable #d97757", "disable"]);
+  expect(onScreen).toEqual(["enable #d97757", "disable", "enable #d97757", "disable", "enable #d97757", "disable"]);
 });
 
 test("the one who only looks has a pointer too, on the frame of that window", async () => {

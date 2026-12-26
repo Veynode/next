@@ -77,6 +77,8 @@ export const LOOK_MS = 200;
 const ACT_MS = 50_000;
 /** Whether something is over the window of a pointer is looked at so often, until the pointer has faded by itself. */
 const COVERED_MS = 1_000;
+/** A busy computer takes long to say it, and nobody waits for that but the watch itself. */
+const WATCH_MS = 3_000;
 const FADED_MS = 7_000;
 /** The person waits for the screen so long at most until it is known which display is the right one. */
 const DISPLAY_MS = 2_000;
@@ -109,9 +111,9 @@ export class Computer {
   readonly #seats: Seat[] = [];
   /**
    * Those at work, by session. `apps`: where they did something, in small letters, theirs until their turn ends. `at`:
-   * where they did something or looked last.
+   * where they did something or looked last. `cover`: whether something is over that window, as long as it is watched.
    */
-  readonly #using = new Map<string, { seat: Seat; apps: Set<string>; at?: Seen; watch?: Timer }>();
+  readonly #using = new Map<string, { seat: Seat; apps: Set<string>; at?: Seen; watch?: Timer; cover?: Cover }>();
   /** Where a session was last, for its refs are there. */
   readonly #before = new Map<string, Seat>();
   readonly #limits = new Map<Seat, Limits>();
@@ -281,7 +283,7 @@ export class Computer {
     const { signal } = stop;
     return await seat.during(async () => {
       if (acts) {
-        if (await this.#isCovered(seat, goal)) seat.hidePointer();
+        if (await this.#isCoveredNow(user.sessionId, seat, goal)) seat.hidePointer();
         else await seat.showPointer(user.pointer);
       }
       if (acts && "onAct" in user) user.onAct();
@@ -316,33 +318,46 @@ export class Computer {
   /**
    * Whether the person cannot see that window, so that a pointer would be over something else. agent-desktop draws it
    * over all there is, and says of the windows only which is in front: that one has to be over most of it. Goes once
-   * agent-desktop draws it right above the window: github.com/vercel-labs/agent-desktop/pull/968.
+   * agent-desktop draws it right above the window: github.com/vercel-labs/agent-desktop/pull/968. Undefined: it did not say.
    */
-  async #isCovered(seat: Seat, at: Seen | undefined): Promise<boolean> {
+  async #isCovered(seat: Seat, at: Seen | undefined, ms = COVERED_MS): Promise<boolean | undefined> {
     if (!at) return false;
     try {
-      const ask = this.#asker(seat, AbortSignal.timeout(COVERED_MS));
+      const ask = this.#asker(seat, AbortSignal.timeout(ms));
       return isCovered(at, (await ask("list_windows", {})) as Placed[]);
     } catch {
-      return false;
+      return undefined;
     }
   }
 
-  /** The person may bring another window to the front while the pointer is still there. */
+  /** The same for one that is about to act. Whoever clicks again and again in one window does not wait for it each time. */
+  async #isCoveredNow(sessionId: string, seat: Seat, at: Seen | undefined): Promise<boolean> {
+    const using = this.#using.get(sessionId);
+    const known = using?.cover;
+    if (known && at && Date.now() < known.until && isSame(known.at, at)) return known.isCovered;
+    const covered = (await this.#isCovered(seat, at)) ?? false;
+    if (using && at) using.cover = { at, isCovered: covered, until: Date.now() + FADED_MS };
+    return covered;
+  }
+
+  /** The person may bring another window to the front, or away from there, while the agent is at work. */
   #watchCover(sessionId: string): void {
     const using = this.#using.get(sessionId);
     if (!using) return;
     clearTimeout(using.watch);
     const until = Date.now() + FADED_MS;
+    const { seat, cover } = using;
+    if (cover) cover.until = until;
     const look = async () => {
-      const { seat, at } = using;
-      if (!seat.isPointerOn || this.#using.get(sessionId) !== using) return;
+      const at = cover?.at ?? using.at;
+      if (this.#using.get(sessionId) !== using || (!cover && !seat.isPointerOn)) return;
       const watch = using.watch;
-      const covered = await this.#isCovered(seat, at);
-      // Something was done meanwhile, which looks by itself.
+      const covered = await this.#isCovered(seat, at, WATCH_MS);
+      if (cover && covered !== undefined) cover.isCovered = covered;
+      // Something was done meanwhile, which goes on watching.
       if (using.watch !== watch || this.#using.get(sessionId) !== using) return;
       if (covered) seat.hidePointer();
-      else if (Date.now() < until) later();
+      if (Date.now() < until && (cover || !covered)) later();
     };
     const later = () => {
       using.watch = setTimeout(() => void look(), COVERED_MS);
@@ -571,6 +586,14 @@ type Placed = {
   bounds?: Box;
 };
 type Display = { id: string; bounds: Box };
+
+/** What was found of a window, and until when it is looked at again and again. */
+type Cover = { at: Seen; isCovered: boolean; until: number };
+
+const isSame = (one: Seen, other: Seen) =>
+  one.window_id !== undefined && other.window_id !== undefined
+    ? one.window_id === other.window_id
+    : one.app !== undefined && one.app.toLowerCase() === other.app?.toLowerCase();
 
 const isShown = ({ visible, minimized, bounds }: Placed) => bounds && visible !== false && !minimized;
 
