@@ -1,8 +1,10 @@
 import { useMutation } from "@tanstack/react-query"
-import { Spinner, Switch } from "@veynode/ui"
+import { Button, Spinner, Switch } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { BellIcon, CircleCheckIcon } from "lucide-react"
 
+import { useAppNavigator } from "../../navigation"
+import { installWay } from "../../shell/install"
 import { allowNotices, endNotices, noNotices, noticesAtom } from "../../shell/notices"
 import { Row, Rows } from "./Rows"
 
@@ -17,7 +19,10 @@ export function Notifications() {
     },
     onSuccess: (_, on) => setWanted(on ? "all" : "off"),
   })
+  const navigator = useAppNavigator()
   const [problem, reason] = noNotices() ?? []
+  // An iPhone has them only for an app.
+  const isAppFirst = problem !== undefined && installWay() === "ios"
   const isOn = wanted !== "off" && !problem
   return (
     <div className="flex flex-col gap-4">
@@ -25,11 +30,16 @@ export function Notifications() {
         <Row
           icon={<BellIcon />}
           name="On this device"
-          detail="When an agent waits for you"
+          detail={isAppFirst ? "Install Veynode first" : "When an agent waits for you"}
           value={turn.isPending && <Spinner className="size-3.5" />}
-          problem={problem}
+          problem={!isAppFirst && problem}
           reason={reason}
         >
+          {isAppFirst && (
+            <Button size="sm" variant="outline" onClick={() => navigator.openOverlay("install")}>
+              Show how
+            </Button>
+          )}
           {!problem && (
             <Switch
               aria-label="Notifications on this device"

@@ -1,9 +1,10 @@
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle, PageRow, RadioGroup, RadioGroupItem } from "@veynode/ui"
 import { useAtom } from "jotai"
-import { KeyboardIcon, MonitorIcon, MoonIcon, PaletteIcon, SunIcon } from "lucide-react"
+import { AppWindowIcon, KeyboardIcon, MonitorIcon, MoonIcon, PaletteIcon, SunIcon } from "lucide-react"
 
 import { useNode } from "../../data/node"
 import { useAppNavigator } from "../../navigation"
+import { installWay } from "../../shell/install"
 import { type Accent, accentAtom, accents, type Theme, themeAtom } from "../../shell/theme"
 import { Row, Rows } from "./Rows"
 import { TerminalRows } from "./TerminalRows"
@@ -63,6 +64,16 @@ export function Appearance() {
         </Row>
       </Rows>
       {useNode().status === "online" && <TerminalRows />}
+      {installWay() && (
+        <Rows>
+          <PageRow
+            icon={<AppWindowIcon />}
+            name="Install as an app"
+            value={undefined}
+            onClick={() => navigator.openOverlay("install")}
+          />
+        </Rows>
+      )}
       {/* A phone has no keys to press. */}
       <div className="pointer-coarse:hidden">
         <Rows>

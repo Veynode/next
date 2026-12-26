@@ -21,6 +21,7 @@ type Preference =
   | "notices"
   | "notices-offered"
   | "phone-offered"
+  | "install-offered"
   | "desktop-sound"
   | "desktop-volume"
   | "desktop-speaker"

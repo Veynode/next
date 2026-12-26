@@ -9,6 +9,7 @@ import { hasUpdate, tooOld } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { unsavedCode } from "../../shell/account"
 import { computerUsers } from "../../shell/computer-use"
+import { installOffered } from "../../shell/install"
 import { later } from "../../shell/later"
 import { NavRow } from "../../shell/NavRow"
 import { newsOf } from "../../shell/reach"
@@ -31,6 +32,7 @@ const CodeNotice = later(async () => (await import("./CodeNotice")).CodeNotice, 
 /** Counts what runs. Until then its place is there. */
 const RunningRow = later(async () => (await import("./RunningRow")).RunningRow, <li className="h-8" />)
 
+const InstallNotice = later(async () => (await import("./InstallNotice")).InstallNotice, null)
 const LostNotice = later(async () => (await import("./LostNotice")).LostNotice, null)
 const PhoneNotice = later(async () => (await import("./PhoneNotice")).PhoneNotice, null)
 const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNotice, null)
@@ -52,6 +54,7 @@ export function ChatsPage() {
   const pageIsOld = usePageIsOld()
   const hasUpdates = pageIsOld || places.some(hasUpdate)
   const wasOffered = useAtomValue(phoneOffered)
+  const wasInstallOffered = useAtomValue(installOffered)
   const isUnsaved = useAtomValue(unsavedCode) !== undefined
   // While the computers say what is in it, not after.
   useEffect(() => void getSessionList().catch(() => {}), [])
@@ -128,6 +131,7 @@ export function ChatsPage() {
       {/* One card at a time. */}
       {!hasUpdates && !phone && isUnsaved && status === "online" && <CodeNotice />}
       {!hasUpdates && !phone && !isUnsaved && !wasOffered && status === "online" && <PhoneNotice />}
+      {!hasUpdates && phone && !wasInstallOffered && !start && status === "online" && <InstallNotice />}
       {/* One that is too old has the notice above. */}
       {lost && sessions.length > 0 && tooOld(lost.view) !== "computer" && <LostNotice place={lost} canTry={phone} />}
       {phone && <nav data-slot="dock">{pages}</nav>}

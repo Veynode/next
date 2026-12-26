@@ -6,9 +6,11 @@ import { keepUnsent } from "../data/kept-unsent"
 import { takeKey } from "../data/link-key"
 import { takeLink } from "../data/mailed-link"
 import { getRouter } from "../router"
+import { hearInstallOffer } from "../shell/install"
 import { offerLaunchImages } from "../shell/launch-image"
 import { keepApp } from "./keep-app"
 
+hearInstallOffer()
 takeKey()
 void keepUnsent()
 takeLink()
