@@ -77,7 +77,7 @@ export function OnPhone() {
             </li>
             <li>
               On the phone, open the same address and sign in. Share, then Add to Home Screen, gives it an icon and the
-              whole screen.
+              whole screen. <a href="/web-app#add">Each step</a>.
             </li>
             <li>
               In Settings, Notifications, switch them on. Now the phone tells you when an agent waits for you or is
