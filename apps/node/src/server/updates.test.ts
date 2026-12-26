@@ -8,6 +8,7 @@ const MINUTE = 60_000;
 let did: string[];
 let working: Interrupted;
 let isAutomatic: boolean;
+let inTerminals: Interrupted;
 let updater: Updater;
 let updates: Updates;
 const begin = () => {
@@ -16,6 +17,7 @@ const begin = () => {
     isAutomatic: () => isAutomatic,
     interrupted: () => working,
     isInUse: () => false,
+    endsToo: async () => inTerminals,
     tell: () => {},
   });
 };
@@ -31,6 +33,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   did = [];
   working = [];
+  inTerminals = [];
   isAutomatic = true;
   updater = {
     version: "1.0.0",
@@ -140,4 +143,17 @@ test("what could not be got is tried again an hour later", async () => {
   expect(updates.now).toMatchObject({ stage: "found", failed: { why: "The line is down", isBack: false } });
   await pass(20 * MINUTE);
   expect(did).toEqual(["get 1.1.0", "get 1.1.0"]);
+});
+
+test("one that ends the terminals too waits until nothing runs in them, and asks first when it is told to", async () => {
+  const terminal = { sessionId: "s", title: "Terminal in Fix it" };
+  inTerminals = [terminal];
+  await pass(30 * MINUTE);
+  expect(did).toEqual(["get 1.1.0"]);
+  expect(await updates.change(false)).toEqual([terminal]);
+  inTerminals = [];
+  await pass(9 * MINUTE);
+  expect(did).toEqual(["get 1.1.0"]);
+  await pass(2 * MINUTE);
+  expect(did).toEqual(["get 1.1.0", "change 1.1.0"]);
 });

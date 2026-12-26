@@ -3,7 +3,7 @@ import type { Subprocess } from "bun";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 
-import { isWindows, shellCommand } from "../programs";
+import { isWindows, outside, shellCommand } from "../programs";
 import { Hidden } from "./hidden";
 import { plainText } from "./plain-text";
 import { type Grid, Tail } from "./tail";
@@ -167,6 +167,12 @@ export class Terminal {
     return (isWindows ? this.asksAt === undefined : !reading.echo) ? this.#process?.pid : undefined;
   }
 
+  /** On Windows: something runs in it, which would be lost with it. */
+  get isBusy(): boolean {
+    const reading = this.#reading();
+    return reading !== undefined && this.reader === undefined;
+  }
+
   /** `alone` is only known on Windows. Undefined: it is closed. */
   #reading(): Reading | undefined {
     const process = this.#process;
@@ -213,7 +219,7 @@ export class Terminal {
   }
 
   #start({ cols, rows }: Grid): void {
-    const process = Bun.spawn(this.#command, {
+    const process = Bun.spawn(outside(this.#command), {
       // Its tab may have outlived the folder.
       cwd: statSync(this.#cwd, { throwIfNoEntry: false })?.isDirectory() ? this.#cwd : homedir(),
       env: environment(),

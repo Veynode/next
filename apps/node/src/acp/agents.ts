@@ -6,7 +6,17 @@ import { devNull, homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { answerOf, besideCode, find, isInstalled, isWindows, quoted, shell, withSearchPath } from "../programs";
+import {
+  answerOf,
+  besideCode,
+  find,
+  isInstalled,
+  isWindows,
+  outsideBy,
+  quoted,
+  shell,
+  withSearchPath,
+} from "../programs";
 import { antigravityQuota } from "./antigravity-quota";
 import type { Bridge } from "./bridge";
 import { type ClaudeContext, readClaudeContext } from "./claude-context";
@@ -117,7 +127,10 @@ const adapter = (
     ],
     // `execPath` is then this program, and the variable makes it run the script it is given. The build has the script
     // delete it, or each program of Bun's that the agent starts would take itself for Bun.
-    env: async () => ({ ...(isInstalled && { BUN_BE_BUN: "1", ...(await more?.(adapters)) }), [variable]: own() }),
+    env: async () => ({
+      ...(isInstalled && { BUN_BE_BUN: "1", ...(await more?.(adapters)) }),
+      ...outsideBy(variable, own()),
+    }),
     version: async () => {
       const path = own();
       return path && versionOf(path);

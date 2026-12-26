@@ -7,7 +7,7 @@ import { join, sep } from "node:path";
 import { appsFolder, removePlaced } from "../bench/web/app-place";
 import { TerminalClient } from "../bench/terminal-client";
 import { hasDesktop } from "../bench/displays";
-import { isInstalled, isWindows, quoted } from "../programs";
+import { isInstalled, isPackaged, isWindows, quoted } from "../programs";
 import { thisComputer } from "../server/devices";
 import { AccountStore } from "../store/account-store";
 import type { Command, Options } from "./arguments";
@@ -79,7 +79,7 @@ export async function desktop(here: Here, run: () => Promise<void>): Promise<str
   if (isForeground) await run();
   else if (!running) console.log(await startHere(here));
   else if (older(running)) console.log(`Veynode ${running.version} runs here.${older(running)}`);
-  const isApp = here.isUsual && !isForeground && (await wantsApp(here.home, person()));
+  const isApp = here.isUsual && !isForeground && !isPackaged && (await wantsApp(here.home, person()));
   const opened = openDesktop(askNode(here), isApp);
   // What has just started in this terminal goes on without a window.
   if (isForeground) await opened.catch((error: Error) => console.error(error.message));
@@ -205,9 +205,11 @@ export const COMMANDS = {
       join(here.root, "claude-agent-sdk"),
       join(here.root, "update"),
     ].filter(existsSync);
-    const remove = isFromScript
-      ? gone(programs, ...(isWindows ? [] : [join(homedir(), ".local/bin/vn")]))
-      : `${isWindows ? "npm.cmd" : "npm"} uninstall -g @veynode/cli`;
+    const remove = isPackaged
+      ? "Settings of Windows, Apps, Installed apps, Veynode, Uninstall"
+      : isFromScript
+        ? gone(programs, ...(isWindows ? [] : [join(homedir(), ".local/bin/vn")]))
+        : `${isWindows ? "npm.cmd" : "npm"} uninstall -g @veynode/cli`;
     return [
       "Veynode has stopped, and does not start by itself any more",
       ...(left ? [`${left.email}'s account still lists this computer: remove it there, in Settings`] : []),

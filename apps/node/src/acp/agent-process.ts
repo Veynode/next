@@ -1,4 +1,4 @@
-import { ended, endGroup, endProgram, OWN_GROUP } from "../programs";
+import { ended, endGroup, endProgram, outside, OWN_GROUP } from "../programs";
 
 export type Command = { command: string[]; cwd: string; env: Record<string, string | undefined> };
 
@@ -21,7 +21,7 @@ const GRACE_MS = 3000;
 const TIMES = /^\[session\/.*\n?/gm;
 
 export function startAgent({ command, cwd, env }: Command): AgentProcess {
-  const child = Bun.spawn(command, {
+  const child = Bun.spawn(outside(command), {
     cwd,
     env,
     stdin: "pipe",

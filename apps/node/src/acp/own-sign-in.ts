@@ -1,7 +1,7 @@
 import type { AgentSignIn, SignInPage } from "@veynode/protocol";
 import { homedir } from "node:os";
 
-import { codeOf, endGroup, find, OWN_GROUP } from "../programs";
+import { codeOf, endGroup, find, outside, OWN_GROUP } from "../programs";
 import { isSignedIn } from "./agent-info";
 import { type AgentProgram, environment, signInLineOf } from "./agents";
 import { catchPages } from "./page-catcher";
@@ -88,7 +88,7 @@ export async function signInItself(
   // What it prints is the better one: the page may give a code there.
   const catching = catchPages(env, (url) => pageIn(printed) ?? tell({ url }), !isAway);
   const args = ((isAway && signInWith.away) || signInWith.here).split(" ");
-  const child = Bun.spawn([path, ...args], {
+  const child = Bun.spawn(outside([path, ...args]), {
     cwd: homedir(),
     env: { ...env, ...catching.env },
     stdin: "pipe",

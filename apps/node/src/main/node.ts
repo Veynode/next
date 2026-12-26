@@ -24,7 +24,7 @@ import { ScheduledStore } from "../store/scheduled-store";
 import { runningNode } from "../store/link-key";
 import { PushStore } from "../store/push-store";
 import { SessionStore } from "../store/session-store";
-import { besideCode, besideProgram, isInstalled, isWindows, itself } from "../programs";
+import { besideCode, besideProgram, isInstalled, isPackaged, isWindows, itself } from "../programs";
 import { hasFullDisk } from "./access";
 import { type Here, pageOf, portIsTaken } from "./background";
 import { greet } from "./greeting";
@@ -155,13 +155,13 @@ export async function runNode(here: Options): Promise<void> {
 
   const web = new WebPages({
     home,
-    own: join(root, "electron"),
+    own: isPackaged ? besideProgram("electron") : join(root, "electron"),
     program: isInstalled ? besideCode("window") : built("window"),
     icon: isInstalled ? besideProgram("icon.icns") : undefined,
     agentBrowser: agentBrowser(),
-    command: isInstalled ? [...inFolder, lasting(program), ...words, "desktop"] : undefined,
+    command: isInstalled && !isPackaged ? [...inFolder, lasting(program), ...words, "desktop"] : undefined,
     // Another one beside it, as in a trial, would take its place there.
-    apps: here.isUsual ? appsFolder() : undefined,
+    apps: here.isUsual && !isPackaged ? appsFolder() : undefined,
     alone: process.platform === "darwin" ? [program, ...words, "alone", "--"] : undefined,
     page: pageOf(here),
   });

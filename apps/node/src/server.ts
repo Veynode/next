@@ -612,6 +612,7 @@ export function serve(options: ServerOptions) {
         sessions.isDueWithin(DUE_MS) ||
         scheduled.isDueWithin(DUE_MS) ||
         serversForOthers.isAtWork,
+      endsToo: options.updater.endsAll ? async () => sessions.withTerminals(await options.terminals.busy()) : undefined,
       tell: (update) => toAll({ event: "update", update }),
     });
   const updating = () => {

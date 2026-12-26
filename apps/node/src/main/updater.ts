@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 
 import { version as own } from "../../package.json";
 import { npm } from "../acp/install";
-import { answerOf, besideProgram, isInstalled, isWindows, ofWindows } from "../programs";
+import { answerOf, besideProgram, isInstalled, isPackaged, isWindows, ofWindows } from "../programs";
 import type { Updater } from "../server/updates";
 import { bytesAt, fileAt } from "../store/download";
 import { removeFolder, tidyAway, whole } from "../store/held";
@@ -14,6 +14,7 @@ import { end, find, type Here, logOf, start } from "./background";
 import { openDesktop } from "./desktop";
 import { commandFor, copyAll, KIND, type Place, placeOf } from "./program-place";
 import { startUnseen } from "./service";
+import { storeUpdater } from "./store-updates";
 
 const NAME = "@veynode/cli";
 /** A program that starts and then fails does so before this. */
@@ -118,6 +119,7 @@ async function get(place: Place, version: string, onShare: OnShare): Promise<voi
 
 /** What the node uses. Undefined where this is no installed program. */
 export function updaterFor(here: Here, isBackground: boolean, hasWindow: () => boolean): Updater | undefined {
+  if (isPackaged) return storeUpdater(hasWindow);
   if (!isInstalled) return undefined;
   const { root, home } = here;
   const at = process.execPath;

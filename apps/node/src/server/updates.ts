@@ -16,6 +16,8 @@ export type Updater = {
   byHand?: ByHand | undefined;
   /** A version that did not start, so that this one was put back. */
   refused?: { version: string; why: string } | undefined;
+  /** The terminals, and what runs in them, end with this program: elsewhere they go on. */
+  endsAll?: true;
   /** The newest there is, if it is newer than this one. */
   newest(): Promise<string | undefined>;
   /** Has it here when it is done, and has tried whether it runs. */
@@ -31,6 +33,8 @@ type Options = {
   interrupted: () => Interrupted;
   /** Something else that should not end now, but that the person knows of when they ask for the update. */
   isInUse: () => boolean;
+  /** What this kind of update ends too, and others leave alone: see main/store-updates.ts. */
+  endsToo?: (() => Promise<Interrupted>) | undefined;
   tell: (update: Update) => void;
 };
 
@@ -80,12 +84,14 @@ export class Updates {
       await this.check().catch((error: Error) => {
         throw new Error(`Nobody could be asked for a newer version: ${error.message}`);
       });
-    const { next, stage, byHand } = this.#now;
+    const { next, byHand } = this.#now;
     if (next === undefined) throw new Error("There is no newer version");
     if (byHand) throw new Error("This computer cannot update itself");
-    if (stage === "starting") return [];
-    const interrupted = this.#options.interrupted();
-    if (interrupted.length > 0 && !anyway) return interrupted;
+    if (this.#now.stage === "starting") return [];
+    const interrupted = anyway ? [] : await this.#broken();
+    if (interrupted.length > 0) return interrupted;
+    // It may have gone on meanwhile.
+    const { stage } = this.#now;
     this.#wanted = { anyway };
     this.#tell({ failed: undefined });
     if (stage === "ready") this.#begin(next);
@@ -113,7 +119,20 @@ export class Updates {
     const { next, stage, byHand, failed } = this.#now;
     if (next === undefined || byHand || !isAutomatic() || failed?.isBack) return;
     if (stage === "found" && now >= this.#againAt) this.#get(next);
-    else if (stage === "ready" && now >= this.#againAt && now - this.#quietSince >= QUIET_MS) this.#begin(next);
+    else if (stage === "ready" && now >= this.#againAt && now - this.#quietSince >= QUIET_MS)
+      void this.#beginAlone(next);
+  }
+
+  /** Nobody uses it, as far as is known without asking. */
+  async #beginAlone(version: string): Promise<void> {
+    if ((await this.#broken()).length > 0) this.#quietSince = Date.now();
+    else if (this.#now.stage === "ready" && Date.now() - this.#quietSince >= QUIET_MS) this.#begin(version);
+  }
+
+  /** What an update would break into now. */
+  async #broken(): Promise<Interrupted> {
+    const { interrupted, endsToo } = this.#options;
+    return [...interrupted(), ...((await endsToo?.()) ?? [])];
   }
 
   async #check(): Promise<void> {
@@ -138,11 +157,12 @@ export class Updates {
       this.#tell({ share });
     };
     this.#options.updater.get(version, onShare).then(
-      () => {
+      async () => {
         this.#tell({ stage: "ready", share: undefined });
         const wanted = this.#wanted;
         this.#wanted = undefined;
-        if (wanted && (wanted.anyway || this.#options.interrupted().length === 0)) this.#begin(version);
+        if (wanted && (wanted.anyway || (await this.#broken()).length === 0) && this.#now.stage === "ready")
+          this.#begin(version);
       },
       (error: unknown) => this.#failed(error, "found"),
     );

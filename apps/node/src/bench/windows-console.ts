@@ -1,6 +1,6 @@
 import { dlopen, FFIType, ptr } from "bun:ffi";
 
-import { ofWindows } from "../programs";
+import { isPackaged, ofWindows } from "../programs";
 
 /** Of a console's input: it comes line by line, and what is typed is printed. */
 const LINES = 0x2;
@@ -49,8 +49,8 @@ export function readingOf(shell: number): Reading | undefined {
       windows.CloseHandle(input);
       if (!isRead) return undefined;
       const inIt = windows.GetConsoleProcessList(ptr(new Uint32Array(MOST)), MOST);
-      // The shell and this one.
-      return { echo: (mode[0]! & ECHO) !== 0, lines: (mode[0]! & LINES) !== 0, alone: inIt <= 2 };
+      // The shell and this one, and in a package what let the shell out of it (`outside`).
+      return { echo: (mode[0]! & ECHO) !== 0, lines: (mode[0]! & LINES) !== 0, alone: inIt <= (isPackaged ? 3 : 2) };
     } finally {
       windows.FreeConsole();
     }

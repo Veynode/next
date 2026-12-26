@@ -1,6 +1,7 @@
 import {
   canRun,
   canSend,
+  type Interrupted,
   type Params,
   type PromptContent,
   type ScheduledTask,
@@ -306,6 +307,20 @@ export class Sessions {
   /** The chats that a restart would break into. A side chat goes by the one it is beside. */
   brokenOff(): Session[] {
     return this.#pagesOf(this.#agentSessions().filter(({ breaksOff }) => breaksOff));
+  }
+
+  /** Where these terminals are, in the words that a person knows them by. */
+  withTerminals(ids: string[]): Interrupted {
+    return [this.global, ...this.#sessions.values()].flatMap((one) =>
+      one.terminals.ids.some((id) => ids.includes(id))
+        ? [
+            {
+              sessionId: one.session.id,
+              title: one === this.global ? "Terminal in Tabs" : `Terminal in ${one.session.title || "New chat"}`,
+            },
+          ]
+        : [],
+    );
   }
 
   get isAtWork(): boolean {

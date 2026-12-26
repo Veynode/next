@@ -91,6 +91,12 @@ export class TerminalClient {
     return askedAt ?? undefined;
   }
 
+  /** On Windows: those in which a command runs, and no shell waits for one. */
+  async busy(): Promise<string[]> {
+    if (!this.#connecting && !existsSync(this.#path)) return [];
+    return (await this.#ask({ do: "busy" })).busy ?? [];
+  }
+
   /** Closes the terminal, also one that this node has not shown. */
   end(terminal: string): void {
     this.#onEnded.delete(terminal);

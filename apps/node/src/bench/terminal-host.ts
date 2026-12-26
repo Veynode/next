@@ -22,6 +22,7 @@ export type HostRequest = { id?: number } & (
   | { do: "read"; terminal: string }
   | { do: "asks"; terminal: string }
   | { do: "reader"; terminal: string }
+  | { do: "busy" }
   | { do: "enter"; terminal: string; secret: string; askedAt: number }
   | { do: "end"; terminal: string }
   /** Ends every other. */
@@ -38,6 +39,7 @@ type HostAnswer = {
   askedAt?: number | null;
   reader?: number | null;
   entered?: boolean;
+  busy?: string[];
 };
 /** What is printed comes as a frame. `ended` in an answer: how the terminal is, elsewhere: which one it is. */
 export type HostMessage = { version: number } | ({ id: number; error?: string } & HostAnswer) | { ended: string };
@@ -99,6 +101,8 @@ export function hostTerminals(path: string): void {
         return { askedAt: terminals.get(request.terminal)?.asksAt ?? null };
       case "reader":
         return { reader: terminals.get(request.terminal)?.reader ?? null };
+      case "busy":
+        return { busy: [...terminals].flatMap(([id, { isBusy }]) => (isBusy ? [id] : [])) };
       case "enter":
         return { entered: terminals.get(request.terminal)?.enter(request.secret, request.askedAt) ?? false };
       case "end":

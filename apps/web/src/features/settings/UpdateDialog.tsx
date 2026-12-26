@@ -115,9 +115,7 @@ function ComputerUpdate({ place }: { place: Place }) {
       )}
       {asks && (
         <div className="flex flex-col gap-2">
-          <p className="px-3 text-sm">
-            This stops {chats.length === 1 ? "a chat that is" : `${chats.length} chats that are`} at work:
-          </p>
+          <p className="px-3 text-sm">This stops what is still at work:</p>
           <ul className="flex list-disc flex-col gap-1 pr-3 pl-8 text-sm">
             {chats.map(({ sessionId, title }) => (
               <li key={sessionId} className="wrap-anywhere">
